@@ -12,8 +12,10 @@ from fastapi import APIRouter, File, Form, HTTPException, UploadFile, status
 from sarvamai.core.api_error import ApiError
 
 from app.core.config import get_settings
+from app.schemas.translation import TranslationRequest, TranslationResponse
 from app.schemas.voice import TranscriptionResponse
 from app.services.sarvam.client import SarvamConfigurationError
+from app.services.sarvam.translation import translate_text
 from app.services.sarvam.transcription import transcribe_audio
 
 
@@ -77,16 +79,16 @@ def _wav_duration_seconds(audio: bytes, filename: str, content_type: str | None)
         return None
 
 
-def _provider_http_exception(error: ApiError) -> HTTPException:
+def _provider_http_exception(error: ApiError, service_name: str = "Speech transcription") -> HTTPException:
     """Map provider errors to safe, non-sensitive API responses."""
 
     if error.status_code == 400:
-        return HTTPException(status_code=400, detail="Sarvam rejected the audio or request.")
+        return HTTPException(status_code=400, detail=f"Sarvam rejected the {service_name.lower()} request.")
     if error.status_code == 403:
-        return HTTPException(status_code=503, detail="Speech transcription service is not configured correctly.")
+        return HTTPException(status_code=503, detail=f"{service_name} service is not configured correctly.")
     if error.status_code == 429:
-        return HTTPException(status_code=503, detail="Speech transcription service is temporarily rate-limited.")
-    return HTTPException(status_code=502, detail="Speech transcription service is unavailable.")
+        return HTTPException(status_code=503, detail=f"{service_name} service is temporarily rate-limited.")
+    return HTTPException(status_code=502, detail=f"{service_name} service is unavailable.")
 
 
 @router.post("/transcribe", response_model=TranscriptionResponse)
@@ -142,5 +144,39 @@ async def transcribe_voice(
         transcript=transcript,
         language_code=getattr(response, "language_code", None),
         language_probability=getattr(response, "language_probability", None),
+        status="completed",
+    )
+
+
+@router.post("/translate", response_model=TranslationResponse)
+async def translate_voice(request: TranslationRequest) -> TranslationResponse:
+    """Translate text using Mayura v1 without changing the original input."""
+
+    try:
+        response: Any = await asyncio.to_thread(
+            translate_text,
+            request.input,
+            source_language_code=request.source_language_code,
+            target_language_code=request.target_language_code,
+            mode=request.mode,
+            output_script=request.output_script,
+        )
+    except SarvamConfigurationError as exc:
+        raise HTTPException(status_code=503, detail="Text translation service is not configured.") from exc
+    except ApiError as exc:
+        raise _provider_http_exception(exc, "Text translation") from exc
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail="Text translation service is unavailable.") from exc
+
+    request_id = getattr(response, "request_id", None)
+    translated_text = getattr(response, "translated_text", None)
+    source_language_code = getattr(response, "source_language_code", None)
+    if not request_id or translated_text is None or not source_language_code:
+        raise HTTPException(status_code=502, detail="Text translation service returned an invalid response.")
+
+    return TranslationResponse(
+        request_id=request_id,
+        translated_text=translated_text,
+        source_language_code=source_language_code,
         status="completed",
     )
