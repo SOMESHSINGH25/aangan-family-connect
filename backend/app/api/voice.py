@@ -3,19 +3,23 @@
 from __future__ import annotations
 
 import asyncio
+import base64
+import binascii
 import io
 import wave
 from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, File, Form, HTTPException, UploadFile, status
+from fastapi import APIRouter, File, Form, HTTPException, Response, UploadFile, status
 from sarvamai.core.api_error import ApiError
 
 from app.core.config import get_settings
+from app.schemas.tts import SynthesisRequest
 from app.schemas.translation import TranslationRequest, TranslationResponse
 from app.schemas.voice import TranscriptionResponse
 from app.services.sarvam.client import SarvamConfigurationError
 from app.services.sarvam.translation import translate_text
+from app.services.sarvam.tts import synthesize_speech
 from app.services.sarvam.transcription import transcribe_audio
 
 
@@ -89,6 +93,18 @@ def _provider_http_exception(error: ApiError, service_name: str = "Speech transc
     if error.status_code == 429:
         return HTTPException(status_code=503, detail=f"{service_name} service is temporarily rate-limited.")
     return HTTPException(status_code=502, detail=f"{service_name} service is unavailable.")
+
+
+def _decode_wav_audio(response: Any) -> bytes:
+    """Decode and minimally validate the provider's base64 WAV payload."""
+
+    audios = getattr(response, "audios", None)
+    if not isinstance(audios, list) or not audios or not isinstance(audios[0], str):
+        raise ValueError("provider response did not contain audio")
+    audio = base64.b64decode(audios[0], validate=True)
+    if len(audio) < 12 or audio[:4] != b"RIFF" or audio[8:12] != b"WAVE":
+        raise ValueError("provider response was not a WAV file")
+    return audio
 
 
 @router.post("/transcribe", response_model=TranscriptionResponse)
@@ -179,4 +195,43 @@ async def translate_voice(request: TranslationRequest) -> TranslationResponse:
         translated_text=translated_text,
         source_language_code=source_language_code,
         status="completed",
+    )
+
+
+@router.post("/synthesize", response_class=Response)
+async def synthesize_voice(request: SynthesisRequest) -> Response:
+    """Synthesize text to browser-playable WAV audio using Bulbul v4 Flash."""
+
+    try:
+        response: Any = await asyncio.to_thread(
+            synthesize_speech,
+            request.text,
+            target_language_code=request.target_language_code,
+            speaker=request.speaker,
+            model=request.model,
+            pace=request.pace,
+            speech_sample_rate=request.speech_sample_rate,
+        )
+        audio = _decode_wav_audio(response)
+    except SarvamConfigurationError as exc:
+        raise HTTPException(status_code=503, detail="Text-to-speech service is not configured.") from exc
+    except ApiError as exc:
+        raise _provider_http_exception(exc, "Text-to-speech") from exc
+    except (ValueError, binascii.Error) as exc:
+        raise HTTPException(status_code=502, detail="Text-to-speech service returned invalid audio.") from exc
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail="Text-to-speech service is unavailable.") from exc
+
+    request_id = getattr(response, "request_id", None)
+    if not request_id:
+        raise HTTPException(status_code=502, detail="Text-to-speech service returned an invalid response.")
+    sample_rate = request.speech_sample_rate or 22050
+    return Response(
+        content=audio,
+        media_type="audio/wav",
+        headers={
+            "X-Request-ID": request_id,
+            "X-Audio-Codec": "wav",
+            "X-Speech-Sample-Rate": str(sample_rate),
+        },
     )
