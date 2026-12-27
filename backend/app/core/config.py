@@ -26,6 +26,10 @@ class Settings:
     cors_origins: tuple[str, ...]
     sarvam_api_key: str | None
     max_audio_file_size_bytes: int
+    database_url: str
+    jwt_secret_key: str | None
+    jwt_access_token_expire_minutes: int
+    jwt_audience: str
 
 
 def _parse_cors_origins(value: str | None) -> tuple[str, ...]:
@@ -48,4 +52,8 @@ def get_settings() -> Settings:
         cors_origins=_parse_cors_origins(os.getenv("CORS_ORIGINS")),
         sarvam_api_key=os.getenv("SARVAM_API_KEY") or None,
         max_audio_file_size_bytes=int(os.getenv("MAX_AUDIO_FILE_SIZE_BYTES", "25000000")),
+        database_url=os.getenv("DATABASE_URL", "sqlite:///./aangan.db"),
+        jwt_secret_key=os.getenv("JWT_SECRET_KEY") or None,
+        jwt_access_token_expire_minutes=int(os.getenv("JWT_ACCESS_TOKEN_EXPIRE_MINUTES", "15")),
+        jwt_audience=os.getenv("JWT_AUDIENCE", "aangan-api"),
     )

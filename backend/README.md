@@ -14,6 +14,40 @@ Run the complete test suite with:
 .\venv\Scripts\python.exe -m pytest tests -q
 ```
 
+## Database and authentication
+
+Set `DATABASE_URL`, `JWT_SECRET_KEY` (at least 32 characters), and optionally
+`JWT_ACCESS_TOKEN_EXPIRE_MINUTES` and `JWT_AUDIENCE` in `.env`. Apply the schema
+with:
+
+```powershell
+.\venv\Scripts\python.exe -m alembic upgrade head
+```
+
+The initial migration creates the `users` table. The authentication API uses
+Bearer access tokens:
+
+- `POST /api/auth/register` — create a user and return a token.
+- `POST /api/auth/login` — authenticate and return a token.
+- `GET /api/auth/me` — return the authenticated user's profile.
+- `GET /api/users/me` — equivalent profile resource.
+- `PATCH /api/users/me` — update `display_name` and/or `preferred_language`.
+
+Example registration request:
+
+```json
+{
+  "email": "asha@example.com",
+  "password": "a-strong-password",
+  "display_name": "Asha",
+  "preferred_language": "hi-IN"
+}
+```
+
+Authenticated requests send `Authorization: Bearer <access-token>`. Passwords
+are stored as Argon2id hashes; password hashes and signing secrets are never
+returned by the API.
+
 ## Text translation
 
 `POST /api/voice/translate` accepts JSON and uses Sarvam Mayura v1. The input is

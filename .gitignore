@@ -18,3 +18,11 @@ dist/
 # IDE
 .vscode/
 .idea/
+
+# Local development database
+backend/*.db
+backend/*.sqlite
+backend/*.sqlite3
+
+# Test audio recordings
+aangan_test.wav
