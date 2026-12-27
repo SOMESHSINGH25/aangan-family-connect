@@ -25,6 +25,7 @@ class Settings:
     environment: str
     cors_origins: tuple[str, ...]
     sarvam_api_key: str | None
+    max_audio_file_size_bytes: int
 
 
 def _parse_cors_origins(value: str | None) -> tuple[str, ...]:
@@ -46,4 +47,5 @@ def get_settings() -> Settings:
         environment=os.getenv("ENVIRONMENT", "development"),
         cors_origins=_parse_cors_origins(os.getenv("CORS_ORIGINS")),
         sarvam_api_key=os.getenv("SARVAM_API_KEY") or None,
+        max_audio_file_size_bytes=int(os.getenv("MAX_AUDIO_FILE_SIZE_BYTES", "25000000")),
     )

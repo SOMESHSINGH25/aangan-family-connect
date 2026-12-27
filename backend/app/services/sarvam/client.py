@@ -1,7 +1,4 @@
-"""Sarvam AI client initialization.
-
-This module intentionally does not make any Sarvam API calls.
-"""
+"""Sarvam AI client initialization."""
 
 from __future__ import annotations
 
