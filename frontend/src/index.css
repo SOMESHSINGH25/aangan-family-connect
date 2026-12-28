@@ -1,0 +1,31 @@
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=DM+Serif+Display:ital@0;1&display=swap');
+
+:root {
+  --deep-ink: #172A3A;
+  --primary-teal: #286B68;
+  --pale-teal: #DCEBE7;
+  --main-bg: #F6F7F5;
+  --card-bg: #FFFFFF;
+  --marigold: #E9A23B;
+  --main-text: #202B33;
+  --secondary-text: #69777D;
+  --border: #E4E9E7;
+  --sans: 'DM Sans', 'Nirmala UI', 'Noto Sans Devanagari', 'Noto Sans Bengali', 'Noto Sans Gujarati', 'Noto Sans Kannada', 'Noto Sans Malayalam', 'Noto Sans Oriya', 'Noto Sans Gurmukhi', 'Noto Sans Tamil', 'Noto Sans Telugu', 'Segoe UI', sans-serif;
+  --serif: 'DM Serif Display', Georgia, serif;
+  font-family: var(--sans);
+  color: var(--main-text);
+  background: var(--main-bg);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  font-optical-sizing: auto;
+  font-weight: 400;
+}
+
+* { box-sizing: border-box; }
+body { min-width: 320px; min-height: 100vh; margin: 0; }
+button, textarea { font: inherit; }
+button:focus-visible, a:focus-visible, textarea:focus-visible { outline: 2px solid var(--marigold); outline-offset: 3px; }
+::selection { color: var(--deep-ink); background: #e9a23b55; }
+html { scroll-behavior: smooth; }
