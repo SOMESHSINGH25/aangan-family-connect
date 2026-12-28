@@ -11,7 +11,7 @@ class SarvamConfigurationError(RuntimeError):
     """Raised when Sarvam cannot be initialized from the current configuration."""
 
 
-def create_sarvam_client() -> SarvamAI:
+def create_sarvam_client(*, timeout: float | None = None) -> SarvamAI:
     """Validate configuration and initialize a Sarvam SDK client without making a request."""
 
     api_key = get_settings().sarvam_api_key
@@ -21,6 +21,8 @@ def create_sarvam_client() -> SarvamAI:
         )
 
     try:
+        if timeout is not None:
+            return SarvamAI(api_subscription_key=api_key, timeout=timeout)
         return SarvamAI(api_subscription_key=api_key)
     except Exception as exc:
         raise SarvamConfigurationError("Unable to initialize the Sarvam AI client.") from exc

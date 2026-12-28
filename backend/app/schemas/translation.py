@@ -21,6 +21,7 @@ MAYURA_LANGUAGE_CODES = (
 MAYURA_SOURCE_LANGUAGE_CODES = (*MAYURA_LANGUAGE_CODES, "auto")
 TRANSLATION_MODES = ("formal", "modern-colloquial", "classic-colloquial", "code-mixed")
 OUTPUT_SCRIPTS = ("roman", "fully-native", "spoken-form-in-native")
+MAX_TRANSLATION_INPUT_LENGTH = 1000
 
 
 class TranslationRequest(BaseModel):
@@ -28,7 +29,7 @@ class TranslationRequest(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    input: str = Field(max_length=1000)
+    input: str = Field(max_length=MAX_TRANSLATION_INPUT_LENGTH)
     source_language_code: Literal[MAYURA_SOURCE_LANGUAGE_CODES]
     target_language_code: Literal[MAYURA_LANGUAGE_CODES]
     mode: Literal[TRANSLATION_MODES] = "modern-colloquial"

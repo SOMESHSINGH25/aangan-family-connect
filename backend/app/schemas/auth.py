@@ -19,6 +19,7 @@ class RegisterRequest(BaseModel):
     password: SecretStr = Field(min_length=12, max_length=128)
     display_name: str = Field(min_length=1, max_length=100)
     preferred_language: str = DEFAULT_LANGUAGE_CODE
+    interface_language: str = DEFAULT_LANGUAGE_CODE
 
     @field_validator("display_name")
     @classmethod
@@ -32,6 +33,13 @@ class RegisterRequest(BaseModel):
     def preferred_language_must_be_supported(cls, value: str) -> str:
         if value not in MAYURA_LANGUAGE_CODES:
             raise ValueError("preferred_language is not supported")
+        return value
+
+    @field_validator("interface_language")
+    @classmethod
+    def interface_language_must_be_supported(cls, value: str) -> str:
+        if value not in MAYURA_LANGUAGE_CODES:
+            raise ValueError("interface_language is not supported")
         return value
 
 

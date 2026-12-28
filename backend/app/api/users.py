@@ -35,6 +35,8 @@ def update_current_user(
         user.display_name = updates["display_name"].strip()
     if "preferred_language" in updates:
         user.preferred_language = updates["preferred_language"]
+    if "interface_language" in updates:
+        user.interface_language = updates["interface_language"]
     user.updated_at = utc_now()
     db.commit()
     db.refresh(user)

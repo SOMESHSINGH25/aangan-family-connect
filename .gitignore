@@ -23,6 +23,8 @@ dist/
 backend/*.db
 backend/*.sqlite
 backend/*.sqlite3
+backend/private/voice_messages/
 
 # Test audio recordings
 aangan_test.wav
+backend/*.wav

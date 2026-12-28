@@ -19,6 +19,7 @@ class UserResponse(BaseModel):
     email: str
     display_name: str
     preferred_language: str
+    interface_language: str
     is_active: bool
     email_verified_at: datetime | None
     created_at: datetime
@@ -32,6 +33,7 @@ class ProfileUpdateRequest(BaseModel):
 
     display_name: str | None = Field(default=None, min_length=1, max_length=100)
     preferred_language: str | None = None
+    interface_language: str | None = None
 
     @field_validator("display_name")
     @classmethod
@@ -49,4 +51,13 @@ class ProfileUpdateRequest(BaseModel):
             raise ValueError("preferred_language must not be null")
         if value not in MAYURA_LANGUAGE_CODES:
             raise ValueError("preferred_language is not supported")
+        return value
+
+    @field_validator("interface_language")
+    @classmethod
+    def interface_language_must_be_supported(cls, value: str | None) -> str | None:
+        if value is None:
+            raise ValueError("interface_language must not be null")
+        if value not in MAYURA_LANGUAGE_CODES:
+            raise ValueError("interface_language is not supported")
         return value

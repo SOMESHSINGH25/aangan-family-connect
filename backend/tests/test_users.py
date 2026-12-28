@@ -41,13 +41,37 @@ def test_profile_update_changes_only_allowed_fields() -> None:
     response = client.patch(
         "/api/users/me",
         headers=headers,
-        json={"display_name": "Asha Sharma", "preferred_language": "hi-IN"},
+        json={"display_name": "Asha Sharma", "preferred_language": "hi-IN", "interface_language": "ta-IN"},
     )
 
     assert response.status_code == 200
     assert response.json()["display_name"] == "Asha Sharma"
     assert response.json()["preferred_language"] == "hi-IN"
+    assert response.json()["interface_language"] == "ta-IN"
     assert "password_hash" not in response.json()
+
+
+def test_language_preferences_update_independently() -> None:
+    token = _registered_token()
+    headers = {"Authorization": f"Bearer {token}"}
+
+    interface_update = client.patch(
+        "/api/users/me",
+        headers=headers,
+        json={"interface_language": "ta-IN"},
+    )
+    assert interface_update.status_code == 200
+    assert interface_update.json()["interface_language"] == "ta-IN"
+    assert interface_update.json()["preferred_language"] == "en-IN"
+
+    preferred_update = client.patch(
+        "/api/users/me",
+        headers=headers,
+        json={"preferred_language": "gu-IN"},
+    )
+    assert preferred_update.status_code == 200
+    assert preferred_update.json()["interface_language"] == "ta-IN"
+    assert preferred_update.json()["preferred_language"] == "gu-IN"
 
 
 def test_profile_update_rejects_unauthorized_fields() -> None:
@@ -74,5 +98,6 @@ def test_database_persistence_survives_a_new_session() -> None:
         assert user.password_hash != "a-strong-password"
         assert user.password_hash.startswith("$argon2")
         assert user.preferred_language == "en-IN"
+        assert user.interface_language == "en-IN"
 
     assert client.get("/api/users/me", headers={"Authorization": f"Bearer {token}"}).status_code == 200

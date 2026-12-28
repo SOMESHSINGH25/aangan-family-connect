@@ -18,10 +18,15 @@ def translate_text(
     target_language_code: str,
     mode: str = DEFAULT_MODE,
     output_script: str | None = None,
+    timeout_seconds: float | None = None,
 ) -> SarvamTranslationResponse:
     """Translate text with Mayura v1 using the synchronous SDK client."""
 
-    client = create_sarvam_client()
+    client = (
+        create_sarvam_client(timeout=timeout_seconds)
+        if timeout_seconds is not None
+        else create_sarvam_client()
+    )
     request: dict[str, object] = {
         "input": input_text,
         "source_language_code": source_language_code,

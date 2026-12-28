@@ -16,6 +16,7 @@ def transcribe_audio(
     filename: str,
     content_type: str | None,
     language_code: str | None = None,
+    timeout_seconds: float | None = None,
 ) -> SpeechToTextResponse:
     """Transcribe audio with Saaras v4 in the source language.
 
@@ -23,7 +24,11 @@ def transcribe_audio(
     in a worker thread so it does not block the FastAPI event loop.
     """
 
-    client = create_sarvam_client()
+    client = (
+        create_sarvam_client(timeout=timeout_seconds)
+        if timeout_seconds is not None
+        else create_sarvam_client()
+    )
     sdk_file = (filename, audio, content_type or "application/octet-stream")
     request: dict[str, object] = {
         "file": sdk_file,

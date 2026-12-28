@@ -37,6 +37,7 @@ def register_user(db: Session, request: RegisterRequest) -> User:
         display_name=request.display_name,
         password_hash=hash_password(request.password.get_secret_value()),
         preferred_language=request.preferred_language,
+        interface_language=request.interface_language,
     )
     db.add(user)
     try:

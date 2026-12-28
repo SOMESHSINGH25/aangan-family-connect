@@ -17,6 +17,7 @@ REGISTER_PAYLOAD = {
     "password": "a-strong-password",
     "display_name": "Asha",
     "preferred_language": "hi-IN",
+    "interface_language": "bn-IN",
 }
 
 
@@ -27,8 +28,18 @@ def test_successful_registration_normalizes_email_and_hides_hash() -> None:
     body = response.json()
     assert body["user"]["email"] == "user@example.com"
     assert body["user"]["preferred_language"] == "hi-IN"
+    assert body["user"]["interface_language"] == "bn-IN"
     assert body["token_type"] == "bearer"
     assert "password_hash" not in body["user"]
+
+
+def test_registration_defaults_interface_language_to_english() -> None:
+    payload = {key: value for key, value in REGISTER_PAYLOAD.items() if key != "interface_language"}
+    response = client.post("/api/auth/register", json=payload)
+
+    assert response.status_code == 201
+    assert response.json()["user"]["preferred_language"] == "hi-IN"
+    assert response.json()["user"]["interface_language"] == "en-IN"
 
 
 def test_duplicate_email_is_rejected_after_normalization() -> None:
