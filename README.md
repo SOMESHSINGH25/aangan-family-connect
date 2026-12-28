@@ -41,55 +41,63 @@ flowchart TB
     FE["React + TypeScript Frontend"]
     API["FastAPI Backend"]
 
+    subgraph Frontend["Frontend Application"]
+        AUTH_UI["Authentication"]
+        FAMILY_UI["Family Management"]
+        INVITE_UI["Invitations"]
+        CHAT_UI["Conversation Interface"]
+        SETTINGS["Settings & Language Preferences"]
+    end
+
     subgraph Backend["Backend Modules"]
         AUTH["Authentication & User Profiles"]
-        FAMILY["Family & Membership"]
-        VOICE["Voice Bridge"]
-        CATCH["Family Catch-up"]
-        COMP["Conversation Companion"]
-        REM["Connection Reminders"]
+        FAMILY["Families & Memberships"]
+        INVITE["Family Invitations"]
+        VOICE["Voice Message Processing"]
+        SARVAM["Sarvam Integration Services"]
     end
 
     DB[("PostgreSQL / SQLite")]
     STORAGE[("Private Audio Storage")]
-    SARVAM["Sarvam AI Services"]
+    AI["Sarvam AI Services"]
 
     U --> FE
+    FE --> Frontend
     FE --> API
+
     API --> AUTH
     API --> FAMILY
+    API --> INVITE
     API --> VOICE
-    API --> CATCH
-    API --> COMP
-    API --> REM
 
     AUTH --> DB
     FAMILY --> DB
+    INVITE --> DB
     VOICE --> DB
     VOICE --> STORAGE
-    CATCH --> DB
-    COMP --> DB
-    REM --> DB
+    VOICE --> SARVAM
+    SARVAM <--> AI
 
-    VOICE <--> SARVAM
-    CATCH <--> SARVAM
-    COMP <--> SARVAM
+    style CHAT_UI stroke-dasharray: 5 5
 ```
+
+The conversation interface is currently a frontend demonstration and is not yet connected to the backend voice-message APIs for real message delivery.
 
 ### Technology Stack
 
 | Layer | Technology |
 |---|---|
-| Frontend | React, TypeScript, Vite |
-| Backend | Python, FastAPI |
-| Database | PostgreSQL, SQLite for local development |
+| Frontend | React 19, TypeScript, Vite |
+| UI & Icons | CSS, Lucide React |
+| Backend | Python 3.12+, FastAPI |
+| Database | PostgreSQL, SQLite for local development and testing |
 | ORM | SQLAlchemy 2.x |
 | Migrations | Alembic |
 | Authentication | JWT, Argon2id password hashing |
-| Speech Recognition | Sarvam Saaras |
-| Translation | Sarvam Mayura |
-| Text-to-Speech | Sarvam Bulbul |
-| AI Language Model | Sarvam 105B (planned for selected AI features) |
+| Speech Recognition | Sarvam Saaras v4 |
+| Translation | Sarvam Mayura v1 |
+| Text-to-Speech | Sarvam Bulbul v4 Flash |
+| API Communication | REST APIs, Fetch API |
 
 ---
 
@@ -97,31 +105,34 @@ flowchart TB
 
 The primary feature of Aangan is multilingual voice communication.
 
-A sender records a voice message in their preferred language. Aangan processes the recording and prepares a translated text and audio version for the recipient.
+A sender uploads a voice recording in their preferred language. The backend provides processing stages to transcribe the recording, translate its transcript, and generate translated speech for playback.
 
 ```mermaid
 flowchart TD
-    A["Sender records voice message"]
-    B["Upload audio to Aangan"]
-    C["Store original audio"]
-    D["Sarvam Saaras<br/>Speech Recognition"]
+    A["Sender uploads voice recording"]
+    B["Backend receives audio"]
+    C["Store original audio privately"]
+    D["Sarvam Saaras v4<br/>Speech Recognition"]
     E["Original transcript"]
     F{"Same source and<br/>target language?"}
-    G["Sarvam Mayura<br/>Translation"]
+    G["Sarvam Mayura v1<br/>Translation"]
     H["Translated text"]
-    I["Sarvam Bulbul<br/>Speech Synthesis"]
+    I["Sarvam Bulbul v4 Flash<br/>Speech Synthesis"]
     J["Translated audio"]
-    K["Deliver message to recipient"]
-    L["Recipient listens and reads"]
+    K["Store generated audio"]
+    L["Authorized audio playback"]
 
     A --> B --> C --> D --> E --> F
     F -->|Yes| H
     F -->|No| G --> H
-    H --> I --> J --> K
-    J --> L
+    H --> I --> J --> K --> L
 ```
 
-Aangan is designed to preserve the original recording and transcript even when a later processing stage fails. This allows processing to be retried without requiring the sender to record the message again.
+The backend separates voice-message upload, transcription, translation, and audio generation into independent processing stages.
+
+Original audio is stored privately, and processing state is maintained so that failures in later stages do not require the sender to upload the original recording again.
+
+**Current implementation note:** The backend voice-message processing APIs are implemented. Connecting these APIs to the frontend conversation interface and completing real-time recipient/group messaging remain future development work.
 
 ---
 
@@ -133,24 +144,53 @@ aangan-family-connect/
 ├── backend/
 │   ├── app/
 │   │   ├── api/
+│   │   │   ├── auth.py
+│   │   │   ├── families.py
+│   │   │   ├── health.py
+│   │   │   ├── invitations.py
+│   │   │   ├── users.py
+│   │   │   ├── voice.py
+│   │   │   └── voice_messages.py
+│   │   │
 │   │   ├── core/
 │   │   ├── db/
+│   │   ├── middleware/
 │   │   ├── models/
 │   │   ├── schemas/
 │   │   └── services/
+│   │       └── sarvam/
 │   │
 │   ├── alembic/
+│   │   └── versions/
 │   ├── tests/
 │   ├── requirements.txt
+│   ├── alembic.ini
 │   └── README.md
 │
-├── frontend/                 # Planned
+├── frontend/
+│   ├── public/
+│   ├── src/
+│   │   ├── assets/
+│   │   ├── components/
+│   │   ├── hooks/
+│   │   ├── i18n/
+│   │   │   └── locales/
+│   │   ├── pages/
+│   │   ├── services/
+│   │   ├── App.tsx
+│   │   ├── App.css
+│   │   ├── index.css
+│   │   └── types.ts
+│   │
+│   ├── tests/
+│   ├── package.json
+│   └── vite.config.ts
 │
 ├── .gitignore
 └── README.md
 ```
 
-The backend is being developed as independently testable modules. The frontend will integrate with the backend through REST APIs.
+The backend and frontend are maintained as separate application layers. The backend exposes REST APIs, while the frontend handles authentication, family management, invitations, settings, and the conversation interface.
 
 ---
 
@@ -163,35 +203,52 @@ Aangan is under active development.
 | Sarvam Saaras speech recognition | Implemented and API-tested |
 | Sarvam Mayura translation | Implemented and API-tested |
 | Sarvam Bulbul text-to-speech | Implemented and API-tested |
-| User registration and login | Implemented |
+| Backend authentication and registration | Implemented |
 | JWT authentication | Implemented |
 | User profile management | Implemented |
-| Family and membership database models | Implemented; Phase 2A audit pending |
-| Family management APIs | Planned |
-| Role-based family authorization | Planned |
-| Family invitations | Planned |
-| End-to-end voice messaging | Planned |
+| Family and membership models | Implemented |
+| Family management APIs | Implemented |
+| Family member listing and management | Implemented |
+| Family invitations | Implemented |
+| Invitation inbox, acceptance and decline | Implemented |
+| Private voice-message storage | Implemented |
+| Voice-message upload APIs | Implemented |
+| Voice transcription APIs | Implemented |
+| Voice translation APIs | Implemented |
+| Translated audio generation and playback APIs | Implemented |
+| React frontend application | Implemented |
+| Authentication frontend integration | Implemented |
+| Family management frontend integration | Implemented |
+| Invitation frontend integration | Implemented |
+| Settings and language preferences interface | Implemented |
+| Multilingual interface | 11 Indian language locales included |
+| Conversation interface | Frontend demonstration |
+| Real recipient-to-recipient messaging | Pending |
+| Family group chat | Pending |
+| Frontend integration with voice-message APIs | Pending |
 | Family Catch-up | Planned |
 | Conversation Companion | Planned |
 | Connection Reminders | Planned |
-| React frontend | Planned |
 
 ---
 
 ## Getting Started
 
-### Backend Setup
+### Prerequisites
 
-Prerequisites:
 - Python 3.12+
+- Node.js and npm
 - Git
+- Sarvam AI API key
 
-Clone the repository:
+### 1. Clone the Repository
 
 ```bash
 git clone https://github.com/SOMESHSINGH25/aangan-family-connect.git
 cd aangan-family-connect
 ```
+
+### 2. Backend Setup
 
 Navigate to the backend:
 
@@ -212,7 +269,9 @@ Install dependencies:
 pip install -r requirements.txt
 ```
 
-Configure environment variables using the backend `.env.example` as a reference. Add the required database and Sarvam API configuration locally. Never commit your `.env` file or API keys.
+Configure environment variables using `.env.example` as a reference. Set the required database configuration, JWT secret, and Sarvam API key locally.
+
+Never commit your `.env` file or API keys.
 
 Run database migrations:
 
@@ -232,10 +291,48 @@ Open the interactive API documentation:
 http://127.0.0.1:8000/docs
 ```
 
-Run tests:
+Run backend tests:
 
 ```bash
 python -m pytest tests -q
+```
+
+### 3. Frontend Setup
+
+Open a separate terminal and navigate to the frontend:
+
+```bash
+cd frontend
+```
+
+Install dependencies:
+
+```bash
+npm install
+```
+
+Configure the backend API URL if necessary by creating a `.env.local` file:
+
+```env
+VITE_API_BASE_URL=http://localhost:8000/api
+```
+
+Start the frontend development server:
+
+```bash
+npm run dev
+```
+
+Run the production build:
+
+```bash
+npm run build
+```
+
+Run lint checks:
+
+```bash
+npm run lint
 ```
 
 ---
@@ -256,4 +353,3 @@ python -m pytest tests -q
 Aangan is built around a simple belief:
 
 **No matter how far family members move, their Aangan stays connected.**
-
