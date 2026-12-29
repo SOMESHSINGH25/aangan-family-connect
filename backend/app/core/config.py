@@ -16,6 +16,7 @@ DEFAULT_CORS_ORIGINS = (
     "http://localhost:4173",
     "http://localhost:5173",
 )
+DEFAULT_DATABASE_URL = "sqlite:///./aangan.db"
 SARVAM_TRANSLATION_MODES = (
     "formal",
     "modern-colloquial",
@@ -23,6 +24,23 @@ SARVAM_TRANSLATION_MODES = (
     "code-mixed",
 )
 DEFAULT_SARVAM_TRANSLATION_MODE = "classic-colloquial"
+
+
+def normalize_database_url(value: str) -> str:
+    """Normalize common PostgreSQL URLs to the synchronous psycopg driver."""
+
+    if value.startswith("postgres://"):
+        return "postgresql+psycopg://" + value.removeprefix("postgres://")
+    if value.startswith("postgresql://"):
+        return "postgresql+psycopg://" + value.removeprefix("postgresql://")
+    return value
+
+
+def get_database_url() -> str:
+    """Load the application database URL using the same defaults as runtime settings."""
+
+    load_dotenv(dotenv_path=Path(__file__).resolve().parents[2] / ".env")
+    return normalize_database_url(os.getenv("DATABASE_URL", DEFAULT_DATABASE_URL))
 
 
 @dataclass(frozen=True)
@@ -110,7 +128,7 @@ def get_settings() -> Settings:
         sarvam_timeout_seconds=_parse_positive_float("SARVAM_TIMEOUT_SECONDS", 60.0),
         sarvam_translation_mode=_parse_translation_mode(os.getenv("SARVAM_TRANSLATION_MODE")),
         max_audio_file_size_bytes=_parse_positive_int("MAX_AUDIO_FILE_SIZE_BYTES", 25_000_000),
-        database_url=os.getenv("DATABASE_URL", "sqlite:///./aangan.db"),
+        database_url=get_database_url(),
         jwt_secret_key=os.getenv("JWT_SECRET_KEY") or None,
         jwt_access_token_expire_minutes=int(os.getenv("JWT_ACCESS_TOKEN_EXPIRE_MINUTES", "15")),
         jwt_audience=os.getenv("JWT_AUDIENCE", "aangan-api"),

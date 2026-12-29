@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 import sys
 from logging.config import fileConfig
 from pathlib import Path
@@ -12,6 +11,7 @@ from sqlalchemy import engine_from_config, pool
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from app.core.config import get_database_url  # noqa: E402
 from app.db.base import Base  # noqa: E402
 from app.models import User  # noqa: F401,E402
 
@@ -24,7 +24,7 @@ target_metadata = Base.metadata
 
 
 def _database_url() -> str:
-    return os.getenv("DATABASE_URL") or config.get_main_option("sqlalchemy.url")
+    return get_database_url()
 
 
 def run_migrations_offline() -> None:
