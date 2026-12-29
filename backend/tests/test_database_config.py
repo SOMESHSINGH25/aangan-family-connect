@@ -1,5 +1,7 @@
 """Database URL configuration tests."""
 
+from alembic.config import Config
+
 from app.core.config import DEFAULT_DATABASE_URL, get_database_url, get_settings, normalize_database_url
 
 
@@ -32,3 +34,17 @@ def test_default_database_url_remains_sqlite(monkeypatch) -> None:
     monkeypatch.delenv("DATABASE_URL", raising=False)
     monkeypatch.setattr("app.core.config.load_dotenv", lambda **_: None)
     assert get_database_url() == DEFAULT_DATABASE_URL
+
+
+def test_alembic_config_preserves_database_url_percent_encoding(monkeypatch) -> None:
+    monkeypatch.setenv(
+        "DATABASE_URL",
+        "postgresql://user:p%40ss@host/db?options=sslmode%3Drequire",
+    )
+    alembic_config = Config("alembic.ini")
+    database_url = get_database_url()
+
+    alembic_config.set_main_option("sqlalchemy.url", database_url.replace("%", "%%"))
+
+    configuration = alembic_config.get_section(alembic_config.config_ini_section, {})
+    assert configuration["sqlalchemy.url"] == database_url

@@ -44,8 +44,11 @@ def run_migrations_offline() -> None:
 def run_migrations_online() -> None:
     """Run migrations using an online database connection."""
 
+    database_url = _database_url()
+    # ConfigParser treats percent signs as interpolation markers. Escape them
+    # while storing the URL so encoded credentials/query values survive intact.
+    config.set_main_option("sqlalchemy.url", database_url.replace("%", "%%"))
     configuration = config.get_section(config.config_ini_section, {})
-    configuration["sqlalchemy.url"] = _database_url()
     connectable = engine_from_config(configuration, prefix="sqlalchemy.", poolclass=pool.NullPool)
     with connectable.connect() as connection:
         context.configure(connection=connection, target_metadata=target_metadata, compare_type=True)
