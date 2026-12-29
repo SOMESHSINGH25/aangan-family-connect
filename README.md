@@ -53,11 +53,12 @@ flowchart TB
         AUTH["Authentication & User Profiles"]
         FAMILY["Families & Memberships"]
         INVITE["Family Invitations"]
+        CONVERSATIONS["Conversations & Messages"]
         VOICE["Voice Message Processing"]
         SARVAM["Sarvam Integration Services"]
     end
 
-    DB[("PostgreSQL / SQLite")]
+    DB[("SQLite / PostgreSQL")]
     STORAGE[("Private Audio Storage")]
     AI["Sarvam AI Services"]
 
@@ -68,11 +69,13 @@ flowchart TB
     API --> AUTH
     API --> FAMILY
     API --> INVITE
+    API --> CONVERSATIONS
     API --> VOICE
 
     AUTH --> DB
     FAMILY --> DB
     INVITE --> DB
+    CONVERSATIONS --> DB
     VOICE --> DB
     VOICE --> STORAGE
     VOICE --> SARVAM
@@ -81,7 +84,9 @@ flowchart TB
     style CHAT_UI stroke-dasharray: 5 5
 ```
 
-The conversation interface uses authenticated backend conversations for persistent text and voice messages. Voice processing remains an explicit user action and uses the private voice-message APIs.
+The conversation interface uses authenticated backend conversations for persistent text and voice messages. Family group conversations and personal one-to-one conversations are supported, with message history maintained in the database.
+
+Voice processing remains an explicit user action and uses the private voice-message APIs.
 
 ### Technology Stack
 
@@ -90,7 +95,7 @@ The conversation interface uses authenticated backend conversations for persiste
 | Frontend | React 19, TypeScript, Vite |
 | UI & Icons | CSS, Lucide React |
 | Backend | Python 3.12+, FastAPI |
-| Database | PostgreSQL, SQLite for local development and testing |
+| Database | SQLite for local development and testing; PostgreSQL planned for production |
 | ORM | SQLAlchemy 2.x |
 | Migrations | Alembic |
 | Authentication | JWT, Argon2id password hashing |
@@ -134,6 +139,8 @@ Original audio is stored privately, and processing state is maintained so that f
 
 **Current implementation note:** The frontend conversation interface is connected to authenticated family and direct conversations. Voice-message uploads, transcription, recipient-scoped translations, original-audio playback, and translated-audio playback use the backend APIs.
 
+Voice recordings are limited to 30 seconds per message to stay within the synchronous Saaras v4 transcription API limit. The backend validates recording duration and file size before processing.
+
 ---
 
 ## Project Structure
@@ -145,6 +152,7 @@ aangan-family-connect/
 │   ├── app/
 │   │   ├── api/
 │   │   │   ├── auth.py
+│   │   │   ├── conversations.py
 │   │   │   ├── families.py
 │   │   │   ├── health.py
 │   │   │   ├── invitations.py
@@ -156,12 +164,16 @@ aangan-family-connect/
 │   │   ├── db/
 │   │   ├── middleware/
 │   │   ├── models/
+│   │   │   └── conversation.py
 │   │   ├── schemas/
+│   │   │   └── conversation.py
 │   │   └── services/
+│   │       ├── conversations.py
 │   │       └── sarvam/
 │   │
 │   ├── alembic/
 │   │   └── versions/
+│   │       └── 0008_create_conversations_and_messages.py
 │   ├── tests/
 │   ├── requirements.txt
 │   ├── alembic.ini
@@ -177,6 +189,8 @@ aangan-family-connect/
 │   │   │   └── locales/
 │   │   ├── pages/
 │   │   ├── services/
+│   │   │   ├── conversationService.ts
+│   │   │   └── recordingLimits.ts
 │   │   ├── App.tsx
 │   │   ├── App.css
 │   │   ├── index.css
@@ -216,6 +230,7 @@ Aangan is under active development.
 | Voice transcription APIs | Implemented |
 | Voice translation APIs | Implemented |
 | Translated audio generation and playback APIs | Implemented |
+| Original voice recording playback API | Implemented |
 | React frontend application | Implemented |
 | Authentication frontend integration | Implemented |
 | Family management frontend integration | Implemented |
@@ -224,9 +239,12 @@ Aangan is under active development.
 | Multilingual interface | 11 Indian language locales included |
 | Conversation interface | Backend-connected |
 | Persistent text messaging | Implemented |
+| Conversation history and message pagination | Implemented |
 | Family group chat | Implemented |
 | Personal one-to-one chat | Implemented |
 | Frontend integration with voice-message APIs | Implemented |
+| Original and translated audio playback | Implemented |
+| Voice recording duration and file-size validation | Implemented |
 | Family Catch-up | Planned |
 | Conversation Companion | Planned |
 | Connection Reminders | Planned |
