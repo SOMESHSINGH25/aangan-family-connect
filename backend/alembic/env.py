@@ -12,6 +12,7 @@ from sqlalchemy import engine_from_config, pool
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.core.config import get_database_url  # noqa: E402
+from app.db.alembic_version import ensure_alembic_version_table  # noqa: E402
 from app.db.base import Base  # noqa: E402
 from app.models import User  # noqa: F401,E402
 
@@ -53,6 +54,7 @@ def run_migrations_online() -> None:
     with connectable.connect() as connection:
         context.configure(connection=connection, target_metadata=target_metadata, compare_type=True)
         with context.begin_transaction():
+            ensure_alembic_version_table(connection)
             context.run_migrations()
 
 
