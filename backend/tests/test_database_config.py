@@ -1,5 +1,7 @@
 """Database URL configuration tests."""
 
+import pytest
+
 from sqlalchemy import create_engine, inspect
 
 from alembic.config import Config
@@ -37,6 +39,49 @@ def test_default_database_url_remains_sqlite(monkeypatch) -> None:
     monkeypatch.delenv("DATABASE_URL", raising=False)
     monkeypatch.setattr("app.core.config.load_dotenv", lambda **_: None)
     assert get_database_url() == DEFAULT_DATABASE_URL
+
+
+def test_local_voice_storage_is_default(monkeypatch) -> None:
+    monkeypatch.delenv("VOICE_STORAGE_BACKEND", raising=False)
+    monkeypatch.setattr("app.core.config.load_dotenv", lambda **_: None)
+    get_settings.cache_clear()
+    try:
+        assert get_settings().voice_storage_backend == "local"
+    finally:
+        get_settings.cache_clear()
+
+
+def test_filebase_storage_configuration_requires_credentials(monkeypatch) -> None:
+    monkeypatch.setattr("app.core.config.load_dotenv", lambda **_: None)
+    monkeypatch.setenv("VOICE_STORAGE_BACKEND", "filebase")
+    for name in (
+        "FILEBASE_ACCESS_KEY_ID",
+        "FILEBASE_SECRET_ACCESS_KEY",
+        "FILEBASE_BUCKET_NAME",
+    ):
+        monkeypatch.delenv(name, raising=False)
+    get_settings.cache_clear()
+    try:
+        with pytest.raises(ValueError, match="FILEBASE_ACCESS_KEY_ID"):
+            get_settings()
+    finally:
+        get_settings.cache_clear()
+
+
+def test_filebase_storage_configuration_uses_auto_region_by_default(monkeypatch) -> None:
+    monkeypatch.setattr("app.core.config.load_dotenv", lambda **_: None)
+    monkeypatch.setenv("VOICE_STORAGE_BACKEND", "filebase")
+    monkeypatch.setenv("FILEBASE_ACCESS_KEY_ID", "test-access")
+    monkeypatch.setenv("FILEBASE_SECRET_ACCESS_KEY", "test-secret")
+    monkeypatch.setenv("FILEBASE_BUCKET_NAME", "test-bucket")
+    monkeypatch.delenv("FILEBASE_REGION", raising=False)
+    get_settings.cache_clear()
+    try:
+        settings = get_settings()
+        assert settings.voice_storage_backend == "filebase"
+        assert settings.filebase_region == "auto"
+    finally:
+        get_settings.cache_clear()
 
 
 def test_alembic_config_preserves_database_url_percent_encoding(monkeypatch) -> None:

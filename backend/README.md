@@ -103,3 +103,31 @@ Example request:
 The response body is raw `audio/wav` bytes. The generated request ID and audio
 metadata are returned in `X-Request-ID`, `X-Audio-Codec`, and
 `X-Speech-Sample-Rate` headers.
+
+## Voice audio storage
+
+Local filesystem storage is the default for development and tests:
+
+```text
+VOICE_STORAGE_BACKEND=local
+VOICE_MESSAGE_STORAGE_DIR=private/voice_messages
+```
+
+For production, configure the private Filebase S3-compatible bucket:
+
+```text
+VOICE_STORAGE_BACKEND=filebase
+FILEBASE_ACCESS_KEY_ID=<Filebase access key>
+FILEBASE_SECRET_ACCESS_KEY=<Filebase secret key>
+FILEBASE_BUCKET_NAME=aangan-voice
+FILEBASE_ENDPOINT_URL=https://s3.filebase.io
+FILEBASE_REGION=auto
+```
+
+Filebase uses AWS Signature Version 4. The backend retrieves objects only after
+the existing conversation authorization checks and streams them through the
+authenticated playback endpoints; it does not expose public object URLs.
+
+Existing database records that reference local filesystem objects are not
+automatically copied or migrated to Filebase. They will remain dependent on the
+local files until an explicit, separately planned migration is performed.

@@ -52,6 +52,7 @@ from app.services.conversations import (
     get_conversation_message_response,
 )
 from app.services.private_audio_storage import (
+    FilebasePrivateAudioStorage,
     LocalPrivateAudioStorage,
     StorageError,
     StoredAudioNotFoundError,
@@ -112,7 +113,16 @@ SOURCE_LANGUAGE_CODES = (*MAYURA_LANGUAGE_CODES, AUTO_DETECT_LANGUAGE_CODE)
 def get_voice_message_storage() -> VoiceMessageStorage:
     """Provide private storage configured for the current environment."""
 
-    return LocalPrivateAudioStorage(get_settings().voice_message_storage_dir)
+    settings = get_settings()
+    if settings.voice_storage_backend == "filebase":
+        return FilebasePrivateAudioStorage(
+            access_key_id=settings.filebase_access_key_id or "",
+            secret_access_key=settings.filebase_secret_access_key or "",
+            bucket_name=settings.filebase_bucket_name or "",
+            endpoint_url=settings.filebase_endpoint_url,
+            region=settings.filebase_region,
+        )
+    return LocalPrivateAudioStorage(settings.voice_message_storage_dir)
 
 
 def _record_audio_generation_failure(

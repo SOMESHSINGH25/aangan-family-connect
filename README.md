@@ -141,6 +141,13 @@ Original audio is stored privately, and processing state is maintained so that f
 
 Voice recordings are limited to 30 seconds per message to stay within the synchronous Saaras v4 transcription API limit. The backend validates recording duration and file size before processing.
 
+Production voice audio can use the private Filebase S3-compatible backend by
+setting `VOICE_STORAGE_BACKEND=filebase` and supplying the Filebase environment
+variables documented in [backend/README.md](backend/README.md). Local
+filesystem storage remains the default for development and tests. Existing
+database records referencing local files are not automatically migrated to
+Filebase.
+
 ---
 
 ## Project Structure

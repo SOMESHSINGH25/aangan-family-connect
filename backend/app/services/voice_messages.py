@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from pathlib import Path
 from uuid import UUID
@@ -43,7 +44,7 @@ async def create_voice_message(
 ) -> VoiceMessageUploadResponse:
     """Store validated audio and atomically persist its message envelope and metadata."""
 
-    storage_key = storage.save(staged_audio_path)
+    storage_key = await asyncio.to_thread(storage.save, staged_audio_path)
     try:
         if db.get_bind().dialect.name == "sqlite":
             db.connection().exec_driver_sql("BEGIN IMMEDIATE")

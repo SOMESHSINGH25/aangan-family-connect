@@ -24,6 +24,10 @@ SARVAM_TRANSLATION_MODES = (
     "code-mixed",
 )
 DEFAULT_SARVAM_TRANSLATION_MODE = "classic-colloquial"
+VOICE_STORAGE_BACKENDS = ("local", "filebase")
+DEFAULT_VOICE_STORAGE_BACKEND = "local"
+DEFAULT_FILEBASE_ENDPOINT_URL = "https://s3.filebase.io"
+DEFAULT_FILEBASE_REGION = "auto"
 
 
 def normalize_database_url(value: str) -> str:
@@ -61,6 +65,12 @@ class Settings:
     invitation_expiration_days: int
     frontend_base_url: str
     voice_message_storage_dir: Path
+    voice_storage_backend: str
+    filebase_access_key_id: str | None
+    filebase_secret_access_key: str | None
+    filebase_bucket_name: str | None
+    filebase_endpoint_url: str
+    filebase_region: str
 
 
 def _parse_cors_origins(value: str | None) -> tuple[str, ...]:
@@ -106,6 +116,21 @@ def _parse_translation_mode(value: str | None) -> str:
     return mode
 
 
+def _parse_voice_storage_backend(value: str | None) -> str:
+    backend = (value or DEFAULT_VOICE_STORAGE_BACKEND).strip().lower()
+    if backend not in VOICE_STORAGE_BACKENDS:
+        supported = ", ".join(VOICE_STORAGE_BACKENDS)
+        raise ValueError(f"VOICE_STORAGE_BACKEND must be one of: {supported}")
+    return backend
+
+
+def _required_storage_value(name: str) -> str:
+    value = os.getenv(name, "").strip()
+    if not value:
+        raise ValueError(f"{name} is required when VOICE_STORAGE_BACKEND=filebase")
+    return value
+
+
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
     """Load and cache application settings from ``backend/.env`` and the process environment."""
@@ -120,6 +145,20 @@ def get_settings() -> Settings:
     storage_dir = Path(storage_dir_value).expanduser()
     if not storage_dir.is_absolute():
         storage_dir = backend_dir / storage_dir
+    voice_storage_backend = _parse_voice_storage_backend(os.getenv("VOICE_STORAGE_BACKEND"))
+    filebase_access_key_id = os.getenv("FILEBASE_ACCESS_KEY_ID") or None
+    filebase_secret_access_key = os.getenv("FILEBASE_SECRET_ACCESS_KEY") or None
+    filebase_bucket_name = os.getenv("FILEBASE_BUCKET_NAME") or None
+    filebase_endpoint_url = os.getenv("FILEBASE_ENDPOINT_URL", DEFAULT_FILEBASE_ENDPOINT_URL).strip()
+    filebase_region = os.getenv("FILEBASE_REGION", DEFAULT_FILEBASE_REGION).strip()
+    if voice_storage_backend == "filebase":
+        filebase_access_key_id = _required_storage_value("FILEBASE_ACCESS_KEY_ID")
+        filebase_secret_access_key = _required_storage_value("FILEBASE_SECRET_ACCESS_KEY")
+        filebase_bucket_name = _required_storage_value("FILEBASE_BUCKET_NAME")
+        if not filebase_endpoint_url:
+            raise ValueError("FILEBASE_ENDPOINT_URL is required when VOICE_STORAGE_BACKEND=filebase")
+        if not filebase_region:
+            raise ValueError("FILEBASE_REGION is required when VOICE_STORAGE_BACKEND=filebase")
     return Settings(
         application_name=os.getenv("APPLICATION_NAME", "Aangan"),
         environment=os.getenv("ENVIRONMENT", "development"),
@@ -135,4 +174,10 @@ def get_settings() -> Settings:
         invitation_expiration_days=_parse_positive_int("INVITATION_EXPIRATION_DAYS", 7),
         frontend_base_url=os.getenv("FRONTEND_BASE_URL", "http://localhost:5173").rstrip("/"),
         voice_message_storage_dir=storage_dir.resolve(),
+        voice_storage_backend=voice_storage_backend,
+        filebase_access_key_id=filebase_access_key_id,
+        filebase_secret_access_key=filebase_secret_access_key,
+        filebase_bucket_name=filebase_bucket_name,
+        filebase_endpoint_url=filebase_endpoint_url or DEFAULT_FILEBASE_ENDPOINT_URL,
+        filebase_region=filebase_region or DEFAULT_FILEBASE_REGION,
     )
