@@ -15,7 +15,7 @@ from app.core.config import get_settings
 
 
 MAX_UPLOAD_BYTES = 25_000_000
-MAX_DURATION_SECONDS = 60.0
+MAX_DURATION_SECONDS = 30.0
 UPLOAD_COPY_CHUNK_BYTES = 64 * 1024
 SUPPORTED_WAV_EXTENSIONS = {".wav", ".wave"}
 SUPPORTED_WAV_MIME_TYPES = {"audio/wav", "audio/x-wav"}

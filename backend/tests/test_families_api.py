@@ -9,7 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.db.session import SessionLocal
-from app.models import Family, FamilyMembership, User
+from app.models import Conversation, Family, FamilyMembership, User
 from app.schemas.family import FamilyCreateRequest
 from app.services.families import create_family
 
@@ -69,10 +69,14 @@ def test_authenticated_creation_returns_owner_and_persists_both_records() -> Non
     with SessionLocal() as db:
         family = db.query(Family).one()
         membership = db.query(FamilyMembership).one()
+        conversation = db.query(Conversation).one()
         assert membership.family_id == family.id
         assert membership.user_id == family.created_by
         assert membership.role == "owner"
         assert membership.status == "active"
+        assert conversation.family_id == family.id
+        assert conversation.kind == "family"
+        assert conversation.created_by == family.created_by
 
 
 def test_creation_rolls_back_family_when_membership_insert_fails() -> None:
@@ -86,6 +90,7 @@ def test_creation_rolls_back_family_when_membership_insert_fails() -> None:
 
         assert db.query(Family).count() == 0
         assert db.query(FamilyMembership).count() == 0
+        assert db.query(Conversation).count() == 0
 
 
 def test_missing_token_is_rejected_for_all_family_endpoints() -> None:

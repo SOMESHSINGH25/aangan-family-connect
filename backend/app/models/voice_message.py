@@ -22,6 +22,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db.base import Base, UTCDateTime, utc_now
 
 if TYPE_CHECKING:
+    from app.models.conversation import ConversationMessage
     from app.models.family import Family
     from app.models.user import User
 
@@ -48,6 +49,11 @@ class VoiceMessage(Base):
             name="ck_voice_messages_processing_status",
         ),
         Index("ix_voice_messages_family_created_at", "family_id", "created_at"),
+        Index(
+            "uq_voice_messages_conversation_message",
+            "conversation_message_id",
+            unique=True,
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -70,9 +76,22 @@ class VoiceMessage(Base):
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utc_now)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utc_now, onupdate=utc_now)
     processed_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    conversation_message_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey(
+            "conversation_messages.id",
+            ondelete="RESTRICT",
+            name="fk_voice_messages_conversation_message",
+        ),
+        nullable=True,
+    )
 
     family: Mapped["Family"] = relationship("Family", back_populates="voice_messages")
     sender: Mapped["User"] = relationship("User", back_populates="sent_voice_messages")
+    conversation_message: Mapped["ConversationMessage | None"] = relationship(
+        "ConversationMessage",
+        back_populates="voice_message",
+        foreign_keys=[conversation_message_id],
+    )
     translations: Mapped[list[VoiceMessageTranslation]] = relationship(
         "VoiceMessageTranslation",
         back_populates="voice_message",

@@ -9,7 +9,6 @@ import { SettingsPage } from './pages/SettingsPage'
 import { useAppRouter, isAppPath } from './hooks/useAppRouter'
 import { useAuth } from './hooks/useAuth'
 import { I18nProvider, useI18n } from './i18n'
-import { demoConversations, demoMessages } from './services/demoData'
 import { AuthApiError } from './services/authService'
 import {
   FamilyApiError,
@@ -26,7 +25,7 @@ import {
   listInvitationInbox,
   sendInvitation,
 } from './services/invitationService'
-import type { AppPath, ConversationThread, FamilyMember, FamilySummary, Invitation, InvitationRole, LanguageCode, Message, RecipientInvitation } from './types'
+import type { AppPath, FamilyMember, FamilySummary, Invitation, InvitationRole, LanguageCode, RecipientInvitation } from './types'
 import './App.css'
 
 function getInitialPath(isAuthenticated: boolean): AppPath {
@@ -40,12 +39,10 @@ function AppContent() {
   const auth = useAuth()
   const { t, setLocale } = useI18n()
   const { path, navigate } = useAppRouter(getInitialPath(Boolean(auth.session)))
-  const [messages, setMessages] = useState(demoMessages)
   const [members, setMembers] = useState<FamilyMember[]>([])
   const [membersFamilyId, setMembersFamilyId] = useState('')
   const [membersLoading, setMembersLoading] = useState(false)
   const [membersError, setMembersError] = useState(false)
-  const [threads, setThreads] = useState(demoConversations)
   const [families, setFamilies] = useState<FamilySummary[]>([])
   const [selectedFamilyId, setSelectedFamilyId] = useState('')
   const [familiesLoading, setFamiliesLoading] = useState(false)
@@ -56,10 +53,6 @@ function AppContent() {
   const [recipientInvitations, setRecipientInvitations] = useState<RecipientInvitation[]>([])
   const [inboxLoading, setInboxLoading] = useState(false)
   const [inboxError, setInboxError] = useState(false)
-  const [activeThreadId, setActiveThreadId] = useState('amma')
-  const [audioFile, setAudioFile] = useState<File | null>(null)
-  const [audioUrl, setAudioUrl] = useState<string>()
-  const audioUrlRef = useRef<string | undefined>(undefined)
   const familyRequestId = useRef(0)
   const memberRequestId = useRef(0)
   const [notificationsEnabled, setNotificationsEnabled] = useState(() => window.localStorage.getItem('aangan-demo-notifications') !== 'false')
@@ -168,18 +161,14 @@ function AppContent() {
   }, [path, refreshFamilies, refreshInbox])
 
   useEffect(() => {
-    if (path === '/family' || path === '/members') void refreshMembers()
+    if (path === '/family' || path === '/members' || path === '/conversations') {
+      void refreshMembers()
+    }
   }, [path, refreshMembers])
 
   useEffect(() => {
     void refreshFamilyInvitations()
   }, [refreshFamilyInvitations])
-
-  useEffect(() => {
-    return () => {
-      if (audioUrlRef.current) URL.revokeObjectURL(audioUrlRef.current)
-    }
-  }, [])
 
   useEffect(() => {
     const interfaceLanguage = auth.session?.user.interfaceLanguage
@@ -201,14 +190,6 @@ function AppContent() {
     navigate('/family', true)
   }
 
-  const handleAudioChange = useCallback((file: File | null) => {
-    if (audioUrlRef.current) URL.revokeObjectURL(audioUrlRef.current)
-    const url = file ? URL.createObjectURL(file) : undefined
-    audioUrlRef.current = url
-    setAudioFile(file)
-    setAudioUrl(url)
-  }, [])
-
   const handleSignOut = () => {
     auth.signOut()
     setFamilies([])
@@ -216,10 +197,6 @@ function AppContent() {
     setMembers([])
     setMembersFamilyId('')
     setMembersError(false)
-    setMessages(demoMessages)
-    setThreads(demoConversations)
-    setActiveThreadId('amma')
-    handleAudioChange(null)
     navigate('/login', true)
   }
 
@@ -268,39 +245,6 @@ function AppContent() {
     if (!accessToken) throw new FamilyApiError(401)
     const updated = await renameFamily(accessToken, familyId, name)
     setFamilies((current) => current.map((family) => family.id === updated.id ? updated : family))
-  }
-
-  const handleSendMessage = (text: string, fileName?: string) => {
-    const activeThread = threads.find((thread) => thread.id === activeThreadId)
-    const user = auth.session?.user
-    if (!activeThread || !user) return
-    const newMessage: Message = {
-      id: `local-${Date.now()}`,
-      conversationId: activeThread.id,
-      sender: user.displayName,
-      initials: user.displayName.slice(0, 1).toUpperCase(),
-      createdAt: new Date().toISOString(),
-      languageCode: user.preferredLanguage,
-      text,
-      sent: true,
-      attachmentName: fileName,
-    }
-    setMessages((current) => [...current, newMessage])
-  }
-
-  const startNewConversation = () => {
-    const newThread: ConversationThread = {
-      id: `local-thread-${Date.now()}`,
-      name: t('conversation.newThreadName'),
-      nameKey: 'conversation.newThreadName',
-      initials: '+',
-      preferredLanguage: auth.session?.user.preferredLanguage ?? 'en-IN',
-      preview: t('conversation.newThreadPreview'),
-      previewKey: 'conversation.newThreadPreview',
-      kind: 'family',
-    }
-    setThreads((current) => [...current, newThread])
-    setActiveThreadId(newThread.id)
   }
 
   if (auth.isRestoring) {
@@ -354,15 +298,14 @@ function AppContent() {
     page = (
       <ConversationsPage
         user={user}
-        threads={threads}
-        messages={messages}
-        activeThreadId={activeThreadId}
-        audioFile={audioFile}
-        audioUrl={audioUrl}
-        onSelectThread={setActiveThreadId}
-        onNewConversation={startNewConversation}
-        onSend={handleSendMessage}
-        onAudioChange={handleAudioChange}
+        accessToken={accessToken ?? ''}
+        families={families}
+        selectedFamilyId={selectedFamilyId}
+        members={selectedMembers}
+        membersLoading={membersLoading || (!!selectedFamilyId && membersFamilyId !== selectedFamilyId)}
+        membersError={membersError}
+        onSelectFamily={setSelectedFamilyId}
+        onRetryMembers={() => { void refreshMembers() }}
       />
     )
   } else if (path === '/members') {

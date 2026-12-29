@@ -51,7 +51,9 @@ returned by the API.
 ## Text translation
 
 `POST /api/voice/translate` accepts JSON and uses Sarvam Mayura v1. The input is
-limited to 1,000 characters. Mayura supports `bn-IN`, `en-IN`, `gu-IN`, `hi-IN`,
+limited to 1,000 characters. The default mode is `classic-colloquial`; set
+`SARVAM_TRANSLATION_MODE` to `formal`, `modern-colloquial`, `classic-colloquial`,
+or `code-mixed` to compare modes. Mayura supports `bn-IN`, `en-IN`, `gu-IN`, `hi-IN`,
 `kn-IN`, `ml-IN`, `mr-IN`, `od-IN`, `pa-IN`, `ta-IN`, and `te-IN`; use `auto` for
 automatic source-language detection.
 
@@ -62,7 +64,7 @@ Example request:
   "input": "नमस्ते, आप कैसे हैं?",
   "source_language_code": "hi-IN",
   "target_language_code": "en-IN",
-  "mode": "modern-colloquial",
+  "mode": "classic-colloquial",
   "output_script": null
 }
 ```

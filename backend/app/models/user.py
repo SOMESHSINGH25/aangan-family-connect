@@ -13,6 +13,11 @@ from app.core.languages import DEFAULT_LANGUAGE_CODE
 from app.db.base import Base, UTCDateTime, utc_now
 
 if TYPE_CHECKING:
+    from app.models.conversation import (
+        Conversation,
+        ConversationMessage,
+        ConversationParticipant,
+    )
     from app.models.family import Family
     from app.models.membership import FamilyMembership
     from app.models.voice_message import VoiceMessage, VoiceMessageTranslation
@@ -55,5 +60,21 @@ class User(Base):
     received_voice_message_translations: Mapped[list["VoiceMessageTranslation"]] = relationship(
         "VoiceMessageTranslation",
         back_populates="recipient",
+        passive_deletes=True,
+    )
+    created_conversations: Mapped[list["Conversation"]] = relationship(
+        "Conversation",
+        back_populates="creator",
+        foreign_keys="Conversation.created_by",
+        passive_deletes=True,
+    )
+    conversation_participations: Mapped[list["ConversationParticipant"]] = relationship(
+        "ConversationParticipant",
+        back_populates="user",
+        passive_deletes=True,
+    )
+    sent_conversation_messages: Mapped[list["ConversationMessage"]] = relationship(
+        "ConversationMessage",
+        back_populates="sender",
         passive_deletes=True,
     )

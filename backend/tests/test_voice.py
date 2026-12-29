@@ -1,8 +1,11 @@
 """Mocked tests for the voice transcription endpoint."""
 
+import io
+import wave
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
+import pytest
 from fastapi.testclient import TestClient
 from sarvamai.core.api_error import ApiError
 
@@ -11,6 +14,16 @@ from app.services.sarvam.client import SarvamConfigurationError
 
 
 client = TestClient(app)
+
+
+def _wav_bytes(duration_seconds: float) -> bytes:
+    stream = io.BytesIO()
+    with wave.open(stream, "wb") as audio:
+        audio.setnchannels(1)
+        audio.setsampwidth(2)
+        audio.setframerate(8000)
+        audio.writeframes(b"\0\0" * int(duration_seconds * 8000))
+    return stream.getvalue()
 
 
 def _response(language_code: str = "hi-IN") -> SimpleNamespace:
@@ -81,6 +94,30 @@ def test_empty_audio_is_rejected() -> None:
 
     assert response.status_code == 400
     assert response.json()["detail"] == "The audio file is empty."
+
+
+@pytest.mark.parametrize("duration", [29.0, 30.0])
+def test_legacy_transcription_accepts_audio_at_or_below_thirty_seconds(duration: float) -> None:
+    with patch("app.api.voice.transcribe_audio", return_value=_response()) as transcribe:
+        response = client.post(
+            "/api/voice/transcribe",
+            files={"file": ("recording.wav", _wav_bytes(duration), "audio/wav")},
+        )
+
+    assert response.status_code == 200
+    transcribe.assert_called_once()
+
+
+def test_legacy_transcription_rejects_audio_above_thirty_seconds() -> None:
+    with patch("app.api.voice.transcribe_audio") as transcribe:
+        response = client.post(
+            "/api/voice/transcribe",
+            files={"file": ("recording.wav", _wav_bytes(30.01), "audio/wav")},
+        )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Audio duration must not exceed 30 seconds."
+    transcribe.assert_not_called()
 
 
 def test_unsupported_file_type_is_rejected() -> None:

@@ -11,6 +11,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sarvamai.core.api_error import ApiError
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 from starlette.datastructures import FormData, UploadFile
 from starlette.responses import StreamingResponse
@@ -20,6 +21,8 @@ from app.core.dependencies import get_current_user
 from app.core.languages import MAYURA_LANGUAGE_CODES
 from app.db.session import get_db
 from app.models.user import User
+from app.models.voice_message import VoiceMessage
+from app.schemas.conversation import ConversationMessageResponse
 from app.schemas.translation import MAX_TRANSLATION_INPUT_LENGTH
 from app.schemas.tts import BULBUL_LANGUAGE_CODES
 from app.schemas.voice import (
@@ -30,6 +33,7 @@ from app.schemas.voice import (
     VoiceMessageUploadResponse,
 )
 from app.services.audio_upload import (
+    MAX_DURATION_SECONDS,
     AudioDurationError,
     AudioTooLargeError,
     EmptyAudioError,
@@ -41,6 +45,12 @@ from app.services.audio_upload import (
     validate_wav_file,
 )
 from app.services.families import FamilyNotFoundError, get_active_family_membership
+from app.services.conversations import (
+    ConversationNotFoundError,
+    get_accessible_conversation,
+    get_accessible_voice_message_conversation,
+    get_conversation_message_response,
+)
 from app.services.private_audio_storage import (
     LocalPrivateAudioStorage,
     StorageError,
@@ -93,6 +103,7 @@ from app.services.voice_message_translations import (
 
 
 router = APIRouter(prefix="/families", tags=["voice messages"])
+conversation_router = APIRouter(prefix="/conversations", tags=["voice messages"])
 logger = logging.getLogger(__name__)
 AUTO_DETECT_LANGUAGE_CODE = "auto"
 SOURCE_LANGUAGE_CODES = (*MAYURA_LANGUAGE_CODES, AUTO_DETECT_LANGUAGE_CODE)
@@ -111,6 +122,8 @@ def _record_audio_generation_failure(
 ) -> None:
     try:
         fail_translated_audio(db, claim, safe_error)
+    except VoiceMessageAudioNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="Voice message translation not found.") from exc
     except Exception as exc:
         logger.exception("Could not persist audio failure state for translation %s.", claim.translation_id)
         raise HTTPException(
@@ -131,44 +144,34 @@ def _invalid_request() -> HTTPException:
     return HTTPException(status_code=400, detail="Invalid voice-message upload.")
 
 
-@router.post(
-    "/{family_id}/messages",
-    response_model=VoiceMessageUploadResponse,
-    status_code=status.HTTP_201_CREATED,
-    openapi_extra={
-        "requestBody": {
-            "required": True,
-            "content": {
-                "multipart/form-data": {
-                    "schema": {
-                        "type": "object",
-                        "properties": {
-                            "file": {"type": "string", "format": "binary"},
-                            "original_language": {"type": "string", "default": "auto"},
-                        },
-                        "required": ["file"],
-                    }
+VOICE_UPLOAD_OPENAPI_EXTRA = {
+    "requestBody": {
+        "required": True,
+        "content": {
+            "multipart/form-data": {
+                "schema": {
+                    "type": "object",
+                    "properties": {
+                        "file": {"type": "string", "format": "binary"},
+                        "original_language": {"type": "string", "default": "auto"},
+                    },
+                    "required": ["file"],
                 }
-            },
-        }
-    },
-)
-async def upload_family_voice_message(
-    family_id: UUID,
+            }
+        },
+    }
+}
+
+
+async def _receive_voice_upload(
     request: Request,
-    user: User = Depends(get_current_user),
-    db: Session = Depends(get_db),
-    storage: VoiceMessageStorage = Depends(get_voice_message_storage),
+    *,
+    family_id: UUID,
+    conversation_id: UUID | None,
+    sender_id: UUID,
+    db: Session,
+    storage: VoiceMessageStorage,
 ) -> VoiceMessageUploadResponse:
-    """Upload a private PCM WAV message for an active family member."""
-
-    sender_id = user.id
-    try:
-        get_active_family_membership(db, sender_id, family_id)
-    except FamilyNotFoundError as exc:
-        raise HTTPException(status_code=404, detail="Family not found.") from exc
-    db.rollback()
-
     request_content_type = request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
     if request_content_type != "multipart/form-data":
         raise HTTPException(status_code=415, detail="Upload must use multipart form data.")
@@ -216,7 +219,7 @@ async def upload_family_voice_message(
         except AudioDurationError as exc:
             raise HTTPException(
                 status_code=400,
-                detail="Audio duration must be greater than zero and not exceed 60 seconds.",
+                detail="Voice messages can be up to 30 seconds long.",
             ) from exc
         except InvalidAudioError as exc:
             raise HTTPException(status_code=400, detail="The WAV file is invalid or incomplete.") from exc
@@ -230,9 +233,12 @@ async def upload_family_voice_message(
                 staged_audio_path=staged_audio_path,
                 audio=audio,
                 storage=storage,
+                conversation_id=conversation_id,
             )
         except FamilyNotFoundError as exc:
             raise HTTPException(status_code=404, detail="Family not found.") from exc
+        except ConversationNotFoundError as exc:
+            raise HTTPException(status_code=404, detail="Conversation not found.") from exc
         except StorageError as exc:
             raise HTTPException(status_code=503, detail="Private audio storage is unavailable.") from exc
         except VoiceMessagePersistenceError as exc:
@@ -247,6 +253,91 @@ async def upload_family_voice_message(
             await form.close()
 
 
+@router.post(
+    "/{family_id}/messages",
+    response_model=VoiceMessageUploadResponse,
+    status_code=status.HTTP_201_CREATED,
+    openapi_extra=VOICE_UPLOAD_OPENAPI_EXTRA,
+)
+async def upload_family_voice_message(
+    family_id: UUID,
+    request: Request,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    storage: VoiceMessageStorage = Depends(get_voice_message_storage),
+) -> VoiceMessageUploadResponse:
+    """Upload a private PCM WAV message for an active family member."""
+
+    try:
+        get_active_family_membership(db, user.id, family_id)
+    except FamilyNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="Family not found.") from exc
+    db.rollback()
+
+    return await _receive_voice_upload(
+        request,
+        family_id=family_id,
+        conversation_id=None,
+        sender_id=user.id,
+        db=db,
+        storage=storage,
+    )
+
+
+@conversation_router.post(
+    "/{conversation_id}/voice-messages",
+    response_model=ConversationMessageResponse,
+    response_model_exclude_unset=True,
+    status_code=status.HTTP_201_CREATED,
+    openapi_extra=VOICE_UPLOAD_OPENAPI_EXTRA,
+)
+async def upload_conversation_voice_message(
+    conversation_id: UUID,
+    request: Request,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    storage: VoiceMessageStorage = Depends(get_voice_message_storage),
+) -> ConversationMessageResponse:
+    """Upload audio to an authorized family or direct conversation."""
+
+    try:
+        conversation = get_accessible_conversation(db, user.id, conversation_id)
+    except ConversationNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="Conversation not found.") from exc
+    db.rollback()
+
+    uploaded = await _receive_voice_upload(
+        request,
+        family_id=conversation.family_id,
+        conversation_id=conversation.id,
+        sender_id=user.id,
+        db=db,
+        storage=storage,
+    )
+    envelope_id = db.scalar(
+        select(VoiceMessage.conversation_message_id).where(
+            VoiceMessage.id == uploaded.message_id,
+            VoiceMessage.family_id == conversation.family_id,
+        )
+    )
+    if envelope_id is None:
+        logger.error(
+            "Voice upload %s committed without its conversation envelope.",
+            uploaded.message_id,
+        )
+        raise HTTPException(status_code=500, detail="The voice message could not be loaded.")
+
+    try:
+        return get_conversation_message_response(
+            db,
+            user.id,
+            conversation.id,
+            envelope_id,
+        )
+    except ConversationNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="Conversation message not found.") from exc
+
+
 def _record_transcription_failure(
     db: Session,
     claim: TranscriptionClaim,
@@ -254,6 +345,8 @@ def _record_transcription_failure(
 ) -> None:
     try:
         fail_voice_message_transcription(db, claim, safe_error)
+    except VoiceMessageNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="Voice message not found.") from exc
     except Exception as exc:
         logger.exception("Could not persist failed transcription state for message %s.", claim.message_id)
         raise HTTPException(
@@ -297,6 +390,10 @@ async def transcribe_family_voice_message(
     claim = claim_result.claim
     if claim is None:
         raise HTTPException(status_code=500, detail="Voice message transcription could not be started.")
+
+    if claim.duration is not None and claim.duration > MAX_DURATION_SECONDS:
+        _record_transcription_failure(db, claim, "Voice messages can be up to 30 seconds long.")
+        raise HTTPException(status_code=400, detail="Voice messages can be up to 30 seconds long.")
 
     try:
         audio = await asyncio.to_thread(
@@ -360,6 +457,8 @@ async def transcribe_family_voice_message(
 
     try:
         return complete_voice_message_transcription(db, claim, transcript.strip())
+    except VoiceMessageNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="Voice message not found.") from exc
     except (InvalidTranscriptionStateError, TranscriptionPersistenceError) as exc:
         logger.exception("Could not persist transcript for message %s.", message_id)
         raise HTTPException(status_code=500, detail="The voice message transcript could not be saved.") from exc
@@ -372,6 +471,8 @@ def _record_translation_failure(
 ) -> VoiceMessageTranslationItemResponse:
     try:
         return fail_recipient_translation(db, claim, safe_error)
+    except TranslationVoiceMessageNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="Voice message not found.") from exc
     except Exception as exc:
         logger.exception(
             "Could not persist failed translation %s for message %s.",
@@ -391,6 +492,8 @@ def _persist_translation(
 ) -> VoiceMessageTranslationItemResponse:
     try:
         return complete_recipient_translation(db, claim, translated_text)
+    except TranslationVoiceMessageNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="Voice message not found.") from exc
     except Exception as exc:
         logger.exception(
             "Could not persist translation %s for message %s.",
@@ -468,6 +571,11 @@ async def translate_family_voice_message(
                 )
             )
             continue
+        if claim.source_language == claim.target_language:
+            # Mayura rejects same-language requests. This is a valid identity
+            # translation, and must not be treated as a provider failure.
+            results.append(_persist_translation(db, claim, claim.source_text))
+            continue
         try:
             provider_response = await asyncio.to_thread(
                 translate_text,
@@ -482,6 +590,17 @@ async def translate_family_voice_message(
             )
             continue
         except ApiError as exc:
+            provider_body = exc.body if isinstance(exc.body, dict) else {}
+            provider_error = provider_body.get("error")
+            provider_error = provider_error if isinstance(provider_error, dict) else {}
+            logger.warning(
+                "Mayura translation rejected message %s for recipient %s: status=%s code=%s request_id=%s",
+                message_id,
+                claim.recipient_id,
+                exc.status_code,
+                provider_error.get("code"),
+                provider_error.get("request_id"),
+            )
             if exc.status_code == 400:
                 safe_error = "Translation provider rejected the request."
             elif exc.status_code == 429:
@@ -513,6 +632,10 @@ async def translate_family_voice_message(
 
         results.append(_persist_translation(db, claim, translated_text.strip()))
 
+    if context.conversation_kind == "direct":
+        results = [
+            item for item in results if item.recipient_id == user.id
+        ]
     return VoiceMessageTranslationsResponse(message_id=message_id, translations=results)
 
 
@@ -617,7 +740,7 @@ async def generate_family_translation_audio(
                 storage_key=storage_key,
                 storage=storage,
             )
-        except FamilyNotFoundError as exc:
+        except (FamilyNotFoundError, VoiceMessageAudioNotFoundError) as exc:
             raise HTTPException(status_code=404, detail="Voice message translation not found.") from exc
         except (InvalidTranslatedAudioStateError, TranslatedAudioPersistenceError) as exc:
             logger.exception("Could not persist generated audio for translation %s.", translation_id)
@@ -670,6 +793,51 @@ async def play_family_translation_audio(
         media_type="audio/wav",
         headers={
             "Content-Disposition": 'inline; filename="translated-voice.wav"',
+            "Cache-Control": "private, no-store",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
+@router.get(
+    "/{family_id}/messages/{message_id}/audio",
+    response_class=StreamingResponse,
+)
+async def play_original_voice_audio(
+    family_id: UUID,
+    message_id: UUID,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    storage: VoiceMessageStorage = Depends(get_voice_message_storage),
+) -> StreamingResponse:
+    """Stream the original recording only to an authorized conversation participant."""
+
+    voice_message = db.get(VoiceMessage, message_id)
+    if voice_message is None:
+        raise HTTPException(status_code=404, detail="Voice message not found.")
+
+    try:
+        get_accessible_voice_message_conversation(db, user.id, family_id, voice_message)
+    except ConversationNotFoundError as exc:
+        # Keep message existence and conversation membership indistinguishable.
+        raise HTTPException(status_code=404, detail="Voice message not found.") from exc
+
+    storage_key = voice_message.original_audio_path.strip()
+    if not storage_key:
+        raise HTTPException(status_code=404, detail="Original audio not found.")
+
+    try:
+        audio_file = await asyncio.to_thread(storage.open, storage_key)
+    except StoredAudioNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="Original audio not found.") from exc
+    except StorageError as exc:
+        raise HTTPException(status_code=503, detail="Original audio is unavailable.") from exc
+
+    return StreamingResponse(
+        _stream_private_audio(audio_file),
+        media_type=voice_message.original_audio_mime_type,
+        headers={
+            "Content-Disposition": 'inline; filename="original-voice.wav"',
             "Cache-Control": "private, no-store",
             "X-Content-Type-Options": "nosniff",
         },

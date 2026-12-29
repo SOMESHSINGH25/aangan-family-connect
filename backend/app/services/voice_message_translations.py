@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from uuid import UUID, uuid4
 
-from sqlalchemy import and_, select
+from sqlalchemy import and_, exists, select
 from sqlalchemy.dialects.postgresql import insert as postgresql_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.exc import SQLAlchemyError
@@ -13,11 +13,16 @@ from sqlalchemy.orm import Session
 
 from app.core.languages import MAYURA_LANGUAGE_CODES
 from app.db.base import utc_now
+from app.models.conversation import ConversationParticipant
 from app.models.membership import FamilyMembership
 from app.models.user import User
 from app.models.voice_message import VoiceMessage, VoiceMessageTranslation
 from app.schemas.voice import TranslationProcessingStatus, VoiceMessageTranslationItemResponse
 from app.services.families import FamilyNotFoundError, get_active_family_membership
+from app.services.conversations import (
+    ConversationNotFoundError,
+    get_accessible_voice_message_conversation,
+)
 
 
 MAX_TRANSLATION_ERROR_LENGTH = 256
@@ -48,6 +53,9 @@ class TranslationContext:
     message_id: UUID
     family_id: UUID
     requester_id: UUID
+    conversation_id: UUID | None
+    conversation_kind: str | None
+    sender_id: UUID
 
 
 @dataclass(frozen=True)
@@ -60,6 +68,8 @@ class TranslationClaim:
     translation_id: UUID
     message_id: UUID
     family_id: UUID
+    requester_id: UUID
+    conversation_id: UUID | None
     recipient_id: UUID
     target_language: str
     source_language: str
@@ -92,11 +102,35 @@ def get_voice_message_translation_context(
         ).scalar_one_or_none()
         if message is None:
             raise VoiceMessageNotFoundError
+        try:
+            conversation = get_accessible_voice_message_conversation(
+                db,
+                requester_id,
+                family_id,
+                message,
+            )
+        except ConversationNotFoundError as exc:
+            raise VoiceMessageNotFoundError from exc
+        if (
+            conversation is not None
+            and conversation.kind == "direct"
+            and message.sender_id == requester_id
+        ):
+            raise VoiceMessageNotFoundError
         if message.processing_status != "completed" or not (message.transcript or "").strip():
             raise VoiceMessageNotTranslatableError
 
+        recipient_statement = select(User.id)
+        if conversation is not None and conversation.kind == "direct":
+            recipient_statement = recipient_statement.join(
+                ConversationParticipant,
+                and_(
+                    ConversationParticipant.user_id == User.id,
+                    ConversationParticipant.conversation_id == conversation.id,
+                ),
+            )
         recipient_ids = db.execute(
-            select(User.id)
+            recipient_statement
             .join(
                 FamilyMembership,
                 and_(
@@ -115,6 +149,9 @@ def get_voice_message_translation_context(
             message_id=message.id,
             family_id=family_id,
             requester_id=requester_id,
+            conversation_id=conversation.id if conversation is not None else None,
+            conversation_kind=conversation.kind if conversation is not None else None,
+            sender_id=message.sender_id,
         )
         recipients = [TranslationRecipient(recipient_id=recipient_id) for recipient_id in recipient_ids]
         db.rollback()
@@ -155,11 +192,34 @@ def claim_recipient_translation(
         ).scalar_one_or_none()
         if message is None:
             raise VoiceMessageNotFoundError
+        try:
+            conversation = get_accessible_voice_message_conversation(
+                db,
+                context.requester_id,
+                context.family_id,
+                message,
+            )
+        except ConversationNotFoundError as exc:
+            raise VoiceMessageNotFoundError from exc
+        if (
+            (conversation.id if conversation is not None else None)
+            != context.conversation_id
+        ):
+            raise VoiceMessageNotFoundError
         if message.processing_status != "completed" or not (message.transcript or "").strip():
             raise VoiceMessageNotTranslatableError
 
+        recipient_statement = select(User)
+        if conversation is not None and conversation.kind == "direct":
+            recipient_statement = recipient_statement.join(
+                ConversationParticipant,
+                and_(
+                    ConversationParticipant.user_id == User.id,
+                    ConversationParticipant.conversation_id == conversation.id,
+                ),
+            )
         recipient_user = db.execute(
-            select(User)
+            recipient_statement
             .join(
                 FamilyMembership,
                 and_(
@@ -235,6 +295,8 @@ def claim_recipient_translation(
             translation_id=translation.id,
             message_id=message.id,
             family_id=message.family_id,
+            requester_id=context.requester_id,
+            conversation_id=context.conversation_id,
             recipient_id=recipient_user.id,
             target_language=target_language,
             source_language=message.original_language,
@@ -327,6 +389,50 @@ def _processing_translation_for_update(db: Session, claim: TranslationClaim) -> 
         if translation is None:
             db.rollback()
             raise InvalidTranslationStateError
+        message = db.get(VoiceMessage, claim.message_id)
+        if message is None:
+            db.rollback()
+            raise VoiceMessageNotFoundError
+        try:
+            get_active_family_membership(
+                db,
+                claim.requester_id,
+                claim.family_id,
+                lock=True,
+            )
+            get_active_family_membership(
+                db,
+                claim.recipient_id,
+                claim.family_id,
+                lock=True,
+            )
+            conversation = get_accessible_voice_message_conversation(
+                db,
+                claim.requester_id,
+                claim.family_id,
+                message,
+            )
+        except FamilyNotFoundError as exc:
+            db.rollback()
+            raise VoiceMessageNotFoundError from exc
+        except ConversationNotFoundError as exc:
+            db.rollback()
+            raise VoiceMessageNotFoundError from exc
+        if (conversation.id if conversation is not None else None) != claim.conversation_id:
+            db.rollback()
+            raise VoiceMessageNotFoundError
+        if conversation is not None and conversation.kind == "direct":
+            recipient_is_participant = db.scalar(
+                select(
+                    exists().where(
+                        ConversationParticipant.conversation_id == conversation.id,
+                        ConversationParticipant.user_id == claim.recipient_id,
+                    )
+                )
+            )
+            if not recipient_is_participant:
+                db.rollback()
+                raise VoiceMessageNotFoundError
         return translation
     except SQLAlchemyError as exc:
         db.rollback()

@@ -4,11 +4,12 @@ from __future__ import annotations
 
 from sarvamai.types.translation_response import TranslationResponse as SarvamTranslationResponse
 
+from app.core.config import DEFAULT_SARVAM_TRANSLATION_MODE, get_settings
 from app.services.sarvam.client import create_sarvam_client
 
 
 MODEL = "mayura:v1"
-DEFAULT_MODE = "modern-colloquial"
+DEFAULT_MODE = DEFAULT_SARVAM_TRANSLATION_MODE
 
 
 def translate_text(
@@ -16,7 +17,7 @@ def translate_text(
     *,
     source_language_code: str,
     target_language_code: str,
-    mode: str = DEFAULT_MODE,
+    mode: str | None = None,
     output_script: str | None = None,
     timeout_seconds: float | None = None,
 ) -> SarvamTranslationResponse:
@@ -31,7 +32,7 @@ def translate_text(
         "input": input_text,
         "source_language_code": source_language_code,
         "target_language_code": target_language_code,
-        "mode": mode,
+        "mode": mode or get_settings().sarvam_translation_mode,
         "model": MODEL,
     }
     if output_script is not None:

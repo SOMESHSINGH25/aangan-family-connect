@@ -494,15 +494,29 @@ def test_malformed_wav_chunk_metadata_is_rejected(tmp_path: Path, malformation: 
         audio_upload.validate_wav_file(wav_path, len(malformed))
 
 
-def test_audio_longer_than_sixty_seconds_is_rejected(upload_client) -> None:
+@pytest.mark.parametrize("duration", [29.0, 30.0])
+def test_audio_at_or_below_thirty_seconds_is_accepted(upload_client, duration: float) -> None:
+    client, storage = upload_client
+    email = f"audio-{duration}-seconds@example.com"
+    token = _register(client, email)
+    family = _create_family(email)
+
+    response = _upload(client, token, family.id, _wav_bytes(duration))
+
+    assert response.status_code == 201
+    assert len(list(storage.root.glob("*"))) == 1
+
+
+def test_audio_longer_than_thirty_seconds_is_rejected(upload_client) -> None:
     client, storage = upload_client
     email = "long-audio@example.com"
     token = _register(client, email)
     family = _create_family(email)
 
-    response = _upload(client, token, family.id, _wav_bytes(60.01))
+    response = _upload(client, token, family.id, _wav_bytes(30.01))
 
     assert response.status_code == 400
+    assert response.json()["detail"] == "Voice messages can be up to 30 seconds long."
     assert list(storage.root.glob("*")) == []
     with SessionLocal() as db:
         assert db.query(VoiceMessage).count() == 0
@@ -544,7 +558,7 @@ def test_database_failure_removes_newly_stored_audio(upload_client) -> None:
         assert db.query(VoiceMessage).count() == 0
 
 
-def test_commit_failure_without_visible_row_preserves_audio_for_reconciliation(upload_client) -> None:
+def test_commit_failure_without_visible_row_removes_stored_audio(upload_client) -> None:
     client, storage = upload_client
     email = "commit-failure@example.com"
     token = _register(client, email)
@@ -557,8 +571,8 @@ def test_commit_failure_without_visible_row_preserves_audio_for_reconciliation(u
         response = _upload(client, token, family.id, _wav_bytes())
 
     assert response.status_code == 500
-    assert len(list(storage.root.glob("*.wav"))) == 1
-    assert "preserving audio key" in commit_log.call_args.args[0]
+    assert list(storage.root.glob("*.wav")) == []
+    assert "Could not confirm commit outcome" in commit_log.call_args.args[0]
     with SessionLocal() as db:
         assert db.query(VoiceMessage).count() == 0
 

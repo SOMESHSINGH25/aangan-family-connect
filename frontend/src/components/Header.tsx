@@ -36,8 +36,6 @@ export function Header({ activePath, user, mobileOpen, onMobileToggle, onSignOut
         </div>
       </div>
       <div className="topbar-actions">
-        <span className="demo-pill"><span /> {t('common.localPreview')}</span>
-        <span className="topbar-divider" />
         <span className="language-chip"><span className="language-code">{user.preferredLanguage}</span>{getLanguageName(user.preferredLanguage, locale)}</span>
         <button className="header-avatar" onClick={onSignOut} aria-label={t('nav.signOutAria')}>
           <span className="avatar avatar-user">{user.displayName.slice(0, 1).toUpperCase()}</span>

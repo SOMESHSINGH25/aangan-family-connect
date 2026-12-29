@@ -20,6 +20,7 @@ from app.schemas.voice import TranscriptionResponse
 from app.services.sarvam.client import SarvamConfigurationError
 from app.services.sarvam.translation import translate_text
 from app.services.sarvam.tts import synthesize_speech
+from app.services.audio_upload import MAX_DURATION_SECONDS
 from app.services.sarvam.transcription import transcribe_audio
 
 
@@ -57,7 +58,6 @@ SUPPORTED_CONTENT_TYPES = {
     "audio/x-ms-wma",
     "audio/webm",
 }
-MAX_DURATION_SECONDS = 30.0
 
 
 def _is_supported_audio(file: UploadFile) -> bool:

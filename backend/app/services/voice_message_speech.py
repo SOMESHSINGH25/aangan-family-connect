@@ -18,12 +18,19 @@ from sqlalchemy.orm import Session
 from app.models.voice_message import VoiceMessage, VoiceMessageTranslation
 from app.schemas.tts import BULBUL_LANGUAGE_CODES
 from app.schemas.voice import TranslatedAudioStatus, VoiceMessageAudioResponse
+from app.services.conversations import (
+    ConversationNotFoundError,
+    get_accessible_voice_message_conversation,
+)
 from app.services.audio_upload import (
     AudioUploadError,
     effective_max_upload_bytes,
     validate_wav_file,
 )
-from app.services.families import FamilyNotFoundError, get_active_family_membership
+from app.services.families import (
+    FamilyNotFoundError,
+    get_active_family_membership,
+)
 from app.services.private_audio_storage import (
     StorageError,
     StoredAudioNotFoundError,
@@ -89,8 +96,8 @@ def claim_translated_audio(
     try:
         _begin_write_transaction(db)
         get_active_family_membership(db, requester_id, family_id, lock=True)
-        translation = db.execute(
-            select(VoiceMessageTranslation)
+        row = db.execute(
+            select(VoiceMessageTranslation, VoiceMessage)
             .join(VoiceMessage, VoiceMessage.id == VoiceMessageTranslation.voice_message_id)
             .where(
                 VoiceMessageTranslation.id == translation_id,
@@ -98,9 +105,21 @@ def claim_translated_audio(
                 VoiceMessage.family_id == family_id,
             )
             .with_for_update()
-        ).scalar_one_or_none()
-        if translation is None or translation.recipient_id != requester_id:
+        ).one_or_none()
+        if row is None:
             raise VoiceMessageAudioNotFoundError
+        translation, voice_message = row
+        if translation.recipient_id != requester_id:
+            raise VoiceMessageAudioNotFoundError
+        try:
+            get_accessible_voice_message_conversation(
+                db,
+                requester_id,
+                family_id,
+                voice_message,
+            )
+        except ConversationNotFoundError as exc:
+            raise VoiceMessageAudioNotFoundError from exc
         if translation.processing_status != "completed" or not (translation.translated_text or "").strip():
             raise VoiceMessageTranslationNotReadyError
 
@@ -194,13 +213,29 @@ def complete_translated_audio(
         _begin_write_transaction(db)
         get_active_family_membership(db, claim.recipient_id, claim.family_id, lock=True)
         translation = _processing_translation(db, claim)
+        voice_message = db.get(VoiceMessage, claim.message_id)
+        if voice_message is None:
+            raise VoiceMessageAudioNotFoundError
+        try:
+            get_accessible_voice_message_conversation(
+                db,
+                claim.recipient_id,
+                claim.family_id,
+                voice_message,
+            )
+        except ConversationNotFoundError as exc:
+            raise VoiceMessageAudioNotFoundError from exc
         translation.translated_audio_path = storage_key
         translation.translated_audio_mime_type = TRANSLATED_AUDIO_MIME_TYPE
         translation.translated_audio_status = "completed"
         translation.translated_audio_error = None
         db.flush()
         response = _audio_response(translation)
-    except (FamilyNotFoundError, InvalidTranslatedAudioStateError):
+    except (
+        FamilyNotFoundError,
+        VoiceMessageAudioNotFoundError,
+        InvalidTranslatedAudioStateError,
+    ):
         db.rollback()
         _delete_after_failure(storage, storage_key)
         _best_effort_mark_failed(db, claim)
@@ -274,23 +309,34 @@ def get_translated_audio_key(
     try:
         db.rollback()
         get_active_family_membership(db, requester_id, family_id)
-        translation = db.execute(
-            select(VoiceMessageTranslation)
+        row = db.execute(
+            select(VoiceMessageTranslation, VoiceMessage)
             .join(VoiceMessage, VoiceMessage.id == VoiceMessageTranslation.voice_message_id)
             .where(
                 VoiceMessageTranslation.id == translation_id,
                 VoiceMessageTranslation.voice_message_id == message_id,
                 VoiceMessage.family_id == family_id,
             )
-        ).scalar_one_or_none()
+        ).one_or_none()
+        if row is None:
+            raise VoiceMessageAudioNotFoundError
+        translation, voice_message = row
         if (
-            translation is None
-            or translation.recipient_id != requester_id
+            translation.recipient_id != requester_id
             or translation.translated_audio_status != "completed"
             or not translation.translated_audio_path
             or translation.translated_audio_mime_type != TRANSLATED_AUDIO_MIME_TYPE
         ):
             raise VoiceMessageAudioNotFoundError
+        try:
+            get_accessible_voice_message_conversation(
+                db,
+                requester_id,
+                family_id,
+                voice_message,
+            )
+        except ConversationNotFoundError as exc:
+            raise VoiceMessageAudioNotFoundError from exc
         storage_key = translation.translated_audio_path
         db.rollback()
         return storage_key
@@ -316,6 +362,24 @@ def _processing_translation(db: Session, claim: TranslatedAudioClaim) -> VoiceMe
     ).scalar_one_or_none()
     if translation is None:
         raise InvalidTranslatedAudioStateError
+    try:
+        get_active_family_membership(
+            db,
+            claim.recipient_id,
+            claim.family_id,
+            lock=True,
+        )
+        voice_message = db.get(VoiceMessage, claim.message_id)
+        if voice_message is None:
+            raise VoiceMessageAudioNotFoundError
+        get_accessible_voice_message_conversation(
+            db,
+            claim.recipient_id,
+            claim.family_id,
+            voice_message,
+        )
+    except (FamilyNotFoundError, ConversationNotFoundError) as exc:
+        raise VoiceMessageAudioNotFoundError from exc
     return translation
 
 

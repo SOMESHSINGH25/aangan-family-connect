@@ -16,6 +16,13 @@ DEFAULT_CORS_ORIGINS = (
     "http://localhost:4173",
     "http://localhost:5173",
 )
+SARVAM_TRANSLATION_MODES = (
+    "formal",
+    "modern-colloquial",
+    "classic-colloquial",
+    "code-mixed",
+)
+DEFAULT_SARVAM_TRANSLATION_MODE = "classic-colloquial"
 
 
 @dataclass(frozen=True)
@@ -27,6 +34,7 @@ class Settings:
     cors_origins: tuple[str, ...]
     sarvam_api_key: str | None
     sarvam_timeout_seconds: float
+    sarvam_translation_mode: str
     max_audio_file_size_bytes: int
     database_url: str
     jwt_secret_key: str | None
@@ -72,6 +80,14 @@ def _parse_positive_float(name: str, default: float) -> float:
     return value
 
 
+def _parse_translation_mode(value: str | None) -> str:
+    mode = (value or DEFAULT_SARVAM_TRANSLATION_MODE).strip()
+    if mode not in SARVAM_TRANSLATION_MODES:
+        supported = ", ".join(SARVAM_TRANSLATION_MODES)
+        raise ValueError(f"SARVAM_TRANSLATION_MODE must be one of: {supported}")
+    return mode
+
+
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
     """Load and cache application settings from ``backend/.env`` and the process environment."""
@@ -92,6 +108,7 @@ def get_settings() -> Settings:
         cors_origins=_parse_cors_origins(os.getenv("CORS_ORIGINS")),
         sarvam_api_key=os.getenv("SARVAM_API_KEY") or None,
         sarvam_timeout_seconds=_parse_positive_float("SARVAM_TIMEOUT_SECONDS", 60.0),
+        sarvam_translation_mode=_parse_translation_mode(os.getenv("SARVAM_TRANSLATION_MODE")),
         max_audio_file_size_bytes=_parse_positive_int("MAX_AUDIO_FILE_SIZE_BYTES", 25_000_000),
         database_url=os.getenv("DATABASE_URL", "sqlite:///./aangan.db"),
         jwt_secret_key=os.getenv("JWT_SECRET_KEY") or None,

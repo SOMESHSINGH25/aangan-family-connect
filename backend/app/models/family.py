@@ -12,6 +12,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
 from app.db.base import Base, UTCDateTime, utc_now
 
 if TYPE_CHECKING:
+    from app.models.conversation import Conversation
     from app.models.invitation import FamilyInvitation
     from app.models.membership import FamilyMembership
     from app.models.user import User
@@ -54,6 +55,11 @@ class Family(Base):
     )
     voice_messages: Mapped[list["VoiceMessage"]] = relationship(
         "VoiceMessage",
+        back_populates="family",
+        passive_deletes=True,
+    )
+    conversations: Mapped[list["Conversation"]] = relationship(
+        "Conversation",
         back_populates="family",
         passive_deletes=True,
     )

@@ -196,6 +196,27 @@ def test_auto_language_uses_saaras_detection(transcription_client) -> None:
     assert provider.call_args.kwargs["language_code"] is None
 
 
+def test_transcription_rejects_a_stored_message_above_thirty_seconds(transcription_client) -> None:
+    client, storage = transcription_client
+    email = "transcribe-too-long@example.com"
+    token = _register(client, email)
+    family_id = _create_family(email)
+    message_id, _storage_key = _create_message(storage, family_id, email)
+
+    with SessionLocal() as db:
+        message = db.get(VoiceMessage, message_id)
+        assert message is not None
+        message.original_audio_duration = 30.01
+        db.commit()
+
+    with patch("app.api.voice_messages.transcribe_audio") as provider:
+        response = _transcribe(client, token, family_id, message_id)
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Voice messages can be up to 30 seconds long."
+    provider.assert_not_called()
+
+
 def test_transcribe_service_forwards_optional_configured_timeout() -> None:
     sdk_client = SimpleNamespace(
         speech_to_text=SimpleNamespace(

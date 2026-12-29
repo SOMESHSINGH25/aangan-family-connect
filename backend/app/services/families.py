@@ -7,6 +7,7 @@ from uuid import UUID
 from sqlalchemy import and_, select
 from sqlalchemy.orm import Session
 
+from app.models.conversation import Conversation
 from app.models.family import Family
 from app.models.membership import FamilyMembership
 from app.models.user import User
@@ -60,6 +61,13 @@ def create_family(db: Session, user: User, request: FamilyCreateRequest) -> Fami
                 user_id=user.id,
                 role="owner",
                 status="active",
+            )
+        )
+        db.add(
+            Conversation(
+                family_id=family.id,
+                kind="family",
+                created_by=user.id,
             )
         )
         db.commit()

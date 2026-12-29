@@ -559,3 +559,64 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   .family-name-modal { padding: 22px 18px; }
   .family-hero-actions .family-rename-button { min-height: 34px; margin-bottom: 5px; padding-inline: 9px; font-size: 12px; }
 }
+.thread-panel { min-height: 0; overflow-y: auto; }
+.thread-group { padding: 10px 0 3px; }
+.thread-group > h3 { margin: 3px 14px 7px; color: #88938f; font-size: 10px; font-weight: 750; letter-spacing: .8px; text-transform: uppercase; }
+.conversation-list-state { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; min-height: 145px; padding: 19px 15px; color: var(--secondary-text); font-size: 13px; line-height: 1.5; text-align: center; }
+.conversation-list-error { color: #974d42; }
+.conversation-list-state button,.conversation-picker-error button { min-height: 34px; padding: 0 10px; border: 1px solid var(--border); border-radius: 5px; color: var(--primary-teal); background: white; font-weight: 650; }
+.conversation-member-picker { display: grid; gap: 11px; padding: 14px; border-bottom: 1px solid var(--border); background: #f5f8f5; }
+.conversation-member-picker label { display: grid; gap: 6px; color: #53655f; font-size: 12px; font-weight: 650; }
+.conversation-member-picker select { min-width: 0; min-height: 38px; padding: 0 8px; border: 1px solid #dce5e0; border-radius: 5px; color: var(--main-text); background: white; font: 14px var(--sans); }
+.conversation-member-picker > strong { color: #51635e; font-size: 12px; }
+.conversation-inline-loading { display: flex; align-items: center; gap: 7px; color: var(--secondary-text); font-size: 12px; }
+.conversation-no-members,.conversation-picker-error { margin: 0; color: var(--secondary-text); font-size: 12px; line-height: 1.5; }
+.conversation-picker-error { display: grid; gap: 8px; color: #974d42; }
+.conversation-member-options { display: grid; gap: 5px; max-height: 190px; overflow-y: auto; }
+.conversation-member-options > button { display: flex; align-items: center; gap: 9px; min-width: 0; padding: 7px; border: 1px solid transparent; border-radius: 6px; color: inherit; background: transparent; text-align: left; }
+.conversation-member-options > button:hover:not(:disabled) { border-color: #dce8e1; background: white; }
+.conversation-member-options > button:disabled { opacity: .65; }
+.conversation-member-options .avatar { width: 34px; height: 34px; flex: 0 0 34px; font-size: 12px; }
+.conversation-member-options > button > span:nth-child(2) { min-width: 0; flex: 1; display: grid; gap: 3px; }
+.conversation-member-options strong { overflow: hidden; color: #394d49; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+.conversation-member-options small { color: var(--secondary-text); font-size: 11px; }
+.button-spinner-dark { color: var(--primary-teal); animation: spin .7s linear infinite; }
+.conversation-header-copy { min-width: 0; }
+.conversation-header-copy strong,.conversation-header-copy small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.conversation-history-loading { min-height: 220px; display: flex; align-items: center; justify-content: center; gap: 10px; color: var(--secondary-text); }
+.load-older-wrap { display: flex; justify-content: center; margin: -5px 0 18px; }
+.load-older-wrap .button-secondary { min-height: 36px; font-size: 13px; }
+.inline-notice-error { color: #974d42; background: #fbefec; }
+.timeline-voice { min-width: 0; margin: 0 0 19px; }
+.message-row .text-bubble { white-space: pre-wrap; overflow-wrap: anywhere; }
+.message-row time { color: #7f8b86; font-size: 12px; }
+.voice-message-status { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; color: #72827c; font-size: 12px; }
+.voice-message-status > span:first-child { display: inline-flex; align-items: center; gap: 6px; }
+.voice-message-status svg { color: var(--primary-teal); }
+.voice-message-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.voice-action-button { min-height: 37px; padding-inline: 11px; font-size: 12px; }
+.voice-action-button:disabled { opacity: .62; cursor: wait; }
+.voice-card .voice-playback-error { padding: 8px 10px; border-radius: 5px; background: #fbefec; line-height: 1.45; }
+.voice-card .selected-audio { width: 100%; margin-top: 12px; }
+.composer-audio-preview { display: grid; gap: 8px; margin-bottom: 9px; }
+.composer-audio-preview .file-preview { margin: 0; }
+.composer-audio-preview audio { width: 100%; height: 38px; }
+.composer-upload-button { justify-self: end; min-height: 37px; padding-inline: 12px; font-size: 13px; }
+.composer-upload-button:disabled { opacity: .65; cursor: wait; }
+.record-cancel-button { width: 35px; height: 35px; flex: 0 0 auto; display: grid; place-items: center; border: 1px solid #eadbd7; border-radius: 6px; color: #985448; background: #fff8f6; }
+.record-cancel-button:hover { background: #f8ece8; }
+.composer .inline-notice { padding: 8px 10px; border-radius: 5px; font-size: 13px; line-height: 1.45; }
+.composer-hint { line-height: 1.5; }
+.send-button .button-spinner { width: 14px; height: 14px; }
+@media (max-width: 760px) {
+  .thread-panel { max-height: 330px; }
+  .conversation-member-picker { max-height: 280px; overflow-y: auto; }
+  .conversation-history-loading { min-height: 160px; }
+}
+@media (max-width: 560px) {
+  .voice-message-status { align-items: flex-start; flex-direction: column; gap: 6px; }
+  .voice-message-actions { display: grid; grid-template-columns: 1fr; }
+  .voice-action-button { width: 100%; }
+  .conversation-header-language { max-width: 90px; overflow: hidden; text-overflow: ellipsis; }
+  .composer-upload-button { width: 100%; }
+}

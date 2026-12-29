@@ -1,28 +1,29 @@
-import { CheckCheck } from 'lucide-react'
 import { useI18n } from '../i18n'
-import { getLanguageName } from '../services/languages'
-import type { Message } from '../types'
+import type { ConversationMessage } from '../services/conversationService'
 
 type MessageBubbleProps = {
-  message: Message
+  message: ConversationMessage
+  currentUserId: string
 }
 
-export function MessageBubble({ message }: MessageBubbleProps) {
-  const { locale, t, formatDateTime } = useI18n()
+function initials(displayName: string): string {
+  return displayName.trim().split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase() ?? '').join('')
+}
+
+export function MessageBubble({ message, currentUserId }: MessageBubbleProps) {
+  const { t, formatDateTime } = useI18n()
+  const sent = message.senderId === currentUserId
   return (
-    <article className={`message-row${message.sent ? ' sent' : ''}`}>
-      {!message.sent && <span className="avatar avatar-amma message-avatar">{message.initials}</span>}
+    <article className={`message-row${sent ? ' sent' : ''}`}>
+      {!sent && <span className="avatar message-avatar" aria-hidden="true">{initials(message.senderDisplayName)}</span>}
       <div className="message-content">
         <div className="message-meta">
-          <strong>{message.sent ? t('common.you') : message.sender}</strong>
-          <span>{formatDateTime(message.createdAt)}</span>
-          <span className="language-tag">{getLanguageName(message.languageCode, locale)}</span>
+          <strong>{sent ? t('common.you') : message.senderDisplayName}</strong>
+          <time dateTime={message.createdAt}>{formatDateTime(message.createdAt)}</time>
         </div>
-        <div className="text-bubble">{message.text}</div>
-        {message.attachmentName && <span className="message-attachment">{message.attachmentName}</span>}
-        {message.sent && <div className="message-receipt">{t('message.localReceipt')} <CheckCheck size={13} /></div>}
+        <div className="text-bubble">{message.body}</div>
       </div>
-      {message.sent && <span className="avatar avatar-user message-avatar">{message.initials}</span>}
+      {sent && <span className="avatar avatar-user message-avatar" aria-hidden="true">{initials(message.senderDisplayName)}</span>}
     </article>
   )
 }

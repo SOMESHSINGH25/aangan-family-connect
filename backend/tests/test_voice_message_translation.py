@@ -369,6 +369,70 @@ def test_provider_failure_does_not_lose_other_recipients_success(translation_cli
         assert stored[recipients["translation-tamil-partial@example.com"]].processing_status == "failed"
 
 
+def test_same_language_translation_is_completed_without_mayura_call(translation_client) -> None:
+    client, _storage = translation_client
+    sender_email = "translation-same-language-sender@example.com"
+    recipient_email = "translation-same-language-recipient@example.com"
+    token = _register(client, sender_email, "hi-IN")
+    _register(client, recipient_email, "hi-IN")
+    family_id = _create_family(sender_email, [(recipient_email, "active")])
+    source_text = "नमस्कार, मेरा नाम अभय है और मैं एक बीजेएमसी का छात्र हूँ।"
+    message_id = _create_completed_message(
+        family_id,
+        sender_email,
+        transcript=source_text,
+    )
+
+    with patch("app.api.voice_messages.translate_text") as provider:
+        response = _translate(client, token, family_id, message_id)
+
+    assert response.status_code == 200
+    item = response.json()["translations"][0]
+    assert item["target_language"] == "hi-IN"
+    assert item["processing_status"] == "completed"
+    assert item["translated_text"] == source_text
+    provider.assert_not_called()
+    with SessionLocal() as db:
+        stored = db.query(VoiceMessageTranslation).filter_by(voice_message_id=message_id).one()
+        assert stored.processing_status == "completed"
+        assert stored.translated_text == source_text
+
+
+def test_provider_rejection_is_persisted_without_provider_details(translation_client) -> None:
+    client, _storage = translation_client
+    sender_email = "translation-provider-error-sender@example.com"
+    recipient_email = "translation-provider-error-recipient@example.com"
+    token = _register(client, sender_email, "hi-IN")
+    _register(client, recipient_email, "en-IN")
+    family_id = _create_family(sender_email, [(recipient_email, "active")])
+    message_id = _create_completed_message(family_id, sender_email)
+
+    with patch(
+        "app.api.voice_messages.translate_text",
+        side_effect=ApiError(
+            status_code=400,
+            body={
+                "error": {
+                    "code": "invalid_request_error",
+                    "message": "provider-private-detail",
+                    "request_id": "safe-request-id",
+                }
+            },
+        ),
+    ) as provider:
+        response = _translate(client, token, family_id, message_id)
+
+    assert response.status_code == 200
+    item = response.json()["translations"][0]
+    assert item["processing_status"] == "failed"
+    assert item["processing_error"] == "Translation provider rejected the request."
+    provider.assert_called_once()
+    assert "provider-private-detail" not in response.text
+    with SessionLocal() as db:
+        stored = db.query(VoiceMessageTranslation).filter_by(voice_message_id=message_id).one()
+        assert stored.processing_status == "failed"
+
+
 def test_malformed_provider_translation_is_failed_safely(translation_client) -> None:
     client, _storage = translation_client
     sender_email = "translation-malformed-sender@example.com"

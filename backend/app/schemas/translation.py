@@ -4,6 +4,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.core.config import SARVAM_TRANSLATION_MODES
+
 
 MAYURA_LANGUAGE_CODES = (
     "bn-IN",
@@ -19,7 +21,7 @@ MAYURA_LANGUAGE_CODES = (
     "te-IN",
 )
 MAYURA_SOURCE_LANGUAGE_CODES = (*MAYURA_LANGUAGE_CODES, "auto")
-TRANSLATION_MODES = ("formal", "modern-colloquial", "classic-colloquial", "code-mixed")
+TRANSLATION_MODES = SARVAM_TRANSLATION_MODES
 OUTPUT_SCRIPTS = ("roman", "fully-native", "spoken-form-in-native")
 MAX_TRANSLATION_INPUT_LENGTH = 1000
 
@@ -32,7 +34,7 @@ class TranslationRequest(BaseModel):
     input: str = Field(max_length=MAX_TRANSLATION_INPUT_LENGTH)
     source_language_code: Literal[MAYURA_SOURCE_LANGUAGE_CODES]
     target_language_code: Literal[MAYURA_LANGUAGE_CODES]
-    mode: Literal[TRANSLATION_MODES] = "modern-colloquial"
+    mode: Literal[TRANSLATION_MODES] | None = None
     output_script: Literal[OUTPUT_SCRIPTS] | None = None
 
     @field_validator("input")

@@ -3,9 +3,11 @@
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
+import pytest
 from fastapi.testclient import TestClient
 from sarvamai.core.api_error import ApiError
 
+from app.core.config import DEFAULT_SARVAM_TRANSLATION_MODE, get_settings
 from app.main import app
 from app.services.sarvam.client import SarvamConfigurationError
 
@@ -45,9 +47,41 @@ def test_hindi_to_english_translation_verifies_sdk_parameters() -> None:
         input="नमस्ते, आप कैसे हैं?",
         source_language_code="hi-IN",
         target_language_code="en-IN",
-        mode="modern-colloquial",
+        mode="classic-colloquial",
         model="mayura:v1",
     )
+
+
+def test_default_translation_mode_is_classic_colloquial() -> None:
+    get_settings.cache_clear()
+    assert get_settings().sarvam_translation_mode == DEFAULT_SARVAM_TRANSLATION_MODE
+    assert DEFAULT_SARVAM_TRANSLATION_MODE == "classic-colloquial"
+
+
+def test_environment_translation_mode_is_validated_and_used(monkeypatch) -> None:
+    monkeypatch.setenv("SARVAM_TRANSLATION_MODE", "formal")
+    get_settings.cache_clear()
+    try:
+        assert get_settings().sarvam_translation_mode == "formal"
+    finally:
+        get_settings.cache_clear()
+
+
+@pytest.mark.parametrize("mode", ["formal", "modern-colloquial", "classic-colloquial", "code-mixed"])
+def test_explicit_translation_modes_are_forwarded(mode: str) -> None:
+    with patch("app.api.voice.translate_text", return_value=_response()) as translate:
+        response = client.post(
+            "/api/voice/translate",
+            json={
+                "input": "आप कैसे हैं?",
+                "source_language_code": "hi-IN",
+                "target_language_code": "en-IN",
+                "mode": mode,
+            },
+        )
+
+    assert response.status_code == 200
+    assert translate.call_args.kwargs["mode"] == mode
 
 
 def test_hindi_to_tamil_translation() -> None:

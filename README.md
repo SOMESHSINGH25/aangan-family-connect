@@ -81,7 +81,7 @@ flowchart TB
     style CHAT_UI stroke-dasharray: 5 5
 ```
 
-The conversation interface is currently a frontend demonstration and is not yet connected to the backend voice-message APIs for real message delivery.
+The conversation interface uses authenticated backend conversations for persistent text and voice messages. Voice processing remains an explicit user action and uses the private voice-message APIs.
 
 ### Technology Stack
 
@@ -132,7 +132,7 @@ The backend separates voice-message upload, transcription, translation, and audi
 
 Original audio is stored privately, and processing state is maintained so that failures in later stages do not require the sender to upload the original recording again.
 
-**Current implementation note:** The backend voice-message processing APIs are implemented. Connecting these APIs to the frontend conversation interface and completing real-time recipient/group messaging remain future development work.
+**Current implementation note:** The frontend conversation interface is connected to authenticated family and direct conversations. Voice-message uploads, transcription, recipient-scoped translations, original-audio playback, and translated-audio playback use the backend APIs.
 
 ---
 
@@ -222,10 +222,11 @@ Aangan is under active development.
 | Invitation frontend integration | Implemented |
 | Settings and language preferences interface | Implemented |
 | Multilingual interface | 11 Indian language locales included |
-| Conversation interface | Frontend demonstration |
-| Real recipient-to-recipient messaging | Pending |
-| Family group chat | Pending |
-| Frontend integration with voice-message APIs | Pending |
+| Conversation interface | Backend-connected |
+| Persistent text messaging | Implemented |
+| Family group chat | Implemented |
+| Personal one-to-one chat | Implemented |
+| Frontend integration with voice-message APIs | Implemented |
 | Family Catch-up | Planned |
 | Conversation Companion | Planned |
 | Connection Reminders | Planned |
@@ -239,7 +240,7 @@ Aangan is under active development.
 - Python 3.12+
 - Node.js and npm
 - Git
-- Sarvam AI API key
+- Sarvam AI API key (optional; required for live voice processing)
 
 ### 1. Clone the Repository
 
@@ -335,13 +336,135 @@ Run lint checks:
 npm run lint
 ```
 
+### Local two-account conversation test
+
+These commands use a separate local SQLite database and a temporary JWT key in the backend process environment. They do not overwrite `backend/.env` or production settings. Open each PowerShell terminal at the repository root.
+
+#### Start the backend
+
+```powershell
+Set-Location .\backend
+if (-not (Test-Path .\venv\Scripts\python.exe)) {
+    py -3.12 -m venv .\venv
+    .\venv\Scripts\python.exe -m pip install -r .\requirements.txt
+}
+$env:ENVIRONMENT = 'development'
+$env:APPLICATION_NAME = 'Aangan'
+$env:DATABASE_URL = 'sqlite:///./aangan-integration-test.db'
+$env:CORS_ORIGINS = 'http://localhost:5173'
+$env:FRONTEND_BASE_URL = 'http://localhost:5173'
+$env:VOICE_MESSAGE_STORAGE_DIR = 'private/voice_messages'
+$env:SARVAM_TIMEOUT_SECONDS = '60'
+$env:MAX_AUDIO_FILE_SIZE_BYTES = '25000000'
+$env:JWT_ACCESS_TOKEN_EXPIRE_MINUTES = '15'
+$env:JWT_AUDIENCE = 'aangan-api'
+$env:INVITATION_EXPIRATION_DAYS = '7'
+$secureSarvamKey = Read-Host 'Development-only Sarvam API key (blank to disable provider calls)' -AsSecureString
+if ($secureSarvamKey.Length -gt 0) {
+    $keyPointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secureSarvamKey)
+    try {
+        $env:SARVAM_API_KEY = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($keyPointer)
+    } finally {
+        [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($keyPointer)
+    }
+} else {
+    $env:SARVAM_API_KEY = ''
+}
+$jwtBytes = New-Object byte[] 48
+$rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+try { $rng.GetBytes($jwtBytes) } finally { $rng.Dispose() }
+$env:JWT_SECRET_KEY = [Convert]::ToBase64String($jwtBytes)
+.\venv\Scripts\python.exe -m alembic upgrade head
+.\venv\Scripts\python.exe -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+```
+
+The secure prompt prevents the server from falling back to a key in `backend/.env`. Enter only a development key; leave it blank to disable provider calls. Without a key, account, text, conversation, and upload tests still work, but provider-backed processing will not.
+
+#### Start the frontend
+
+In another PowerShell terminal, configure the API URL for that Vite process and start the app:
+
+```powershell
+Set-Location .\frontend
+$env:VITE_API_BASE_URL = 'http://localhost:8000/api'
+npm run dev -- --host localhost --port 5173
+```
+
+#### Create two accounts, a family, and an invitation
+
+In a third PowerShell terminal at the repository root, run the following. Both accounts are registered independently; B's invitation is accepted using B's own bearer token. The invitation API does not send email.
+
+```powershell
+$ErrorActionPreference = 'Stop'
+$api = 'http://localhost:8000/api'
+$runId = [guid]::NewGuid().ToString('N')
+$password = "Local-Aangan-$runId!"
+$emailA = "aangan-a-$runId@example.com"
+$emailB = "aangan-b-$runId@example.com"
+$emailC = "aangan-outsider-$runId@example.com"
+
+$accountA = Invoke-RestMethod -Method Post -Uri "$api/auth/register" `
+    -ContentType 'application/json' `
+    -Body (@{
+        email = $emailA
+        password = $password
+        display_name = 'Test Account A'
+        preferred_language = 'en-IN'
+    } | ConvertTo-Json -Compress)
+$accountB = Invoke-RestMethod -Method Post -Uri "$api/auth/register" `
+    -ContentType 'application/json' `
+    -Body (@{
+        email = $emailB
+        password = $password
+        display_name = 'Test Account B'
+        preferred_language = 'hi-IN'
+    } | ConvertTo-Json -Compress)
+$accountC = Invoke-RestMethod -Method Post -Uri "$api/auth/register" `
+    -ContentType 'application/json' `
+    -Body (@{
+        email = $emailC
+        password = $password
+        display_name = 'Uninvited Test Account'
+        preferred_language = 'en-IN'
+    } | ConvertTo-Json -Compress)
+
+$headersA = @{ Authorization = "Bearer $($accountA.access_token)" }
+$headersB = @{ Authorization = "Bearer $($accountB.access_token)" }
+$family = Invoke-RestMethod -Method Post -Uri "$api/families" `
+    -Headers $headersA -ContentType 'application/json' `
+    -Body (@{ name = "Aangan Test $runId" } | ConvertTo-Json -Compress)
+$invitation = Invoke-RestMethod -Method Post `
+    -Uri "$api/families/$($family.id)/invitations" `
+    -Headers $headersA -ContentType 'application/json' `
+    -Body (@{ email = $emailB; role = 'member' } | ConvertTo-Json -Compress)
+$accepted = Invoke-RestMethod -Method Post `
+    -Uri "$api/invitations/$($invitation.id)/accept" -Headers $headersB
+
+Write-Host "Account A: $emailA"
+Write-Host "Account B: $emailB"
+Write-Host "Uninvited account C: $emailC"
+Write-Host "Test-only password: $password"
+Write-Host "Family: $($family.name) ($($family.id)); B joined: $($accepted.family_id)"
+```
+
+The script keeps bearer tokens and the one-time invitation token in PowerShell variables and does not print them. Use the printed test credentials to sign in at `http://localhost:5173` in separate browser profiles (or normal/private windows); separate tabs in the same profile share authentication storage. Keep C out of the family and direct conversation.
+
+#### Conversation test checklist
+
+1. Sign in as A, open **Conversations**, and select the family conversation. Send a text message and record/upload a voice message.
+2. Sign in as B in the separate profile, open the same family conversation, and verify both persisted messages. Request transcription, request translation, then generate and play translated audio.
+3. In A's session, start a direct conversation with B from the member picker. Send a text message and voice message; verify both in B's direct conversation.
+4. As B, request the direct voice message's translation and play its translated audio. Confirm A's direct-message history has no recipient translation. A's direct translation request must be denied (404); sign in as C and confirm C cannot open the direct conversation.
+
+**Playback check:** Use the original-audio control to listen to the uploaded recording, and the translated-audio control to prepare and play the recipient-specific translation. Both controls require an authorized conversation participant.
+
 ---
 
 ## Design Principles
 
 - **Privacy first:** Family conversations and audio should remain private to authorized family members.
 - **Language inclusivity:** Members should communicate in the language they are most comfortable with.
-- **Preserve original communication:** Original recordings and transcripts should remain accessible.
+- **Preserve original communication:** Original recordings and transcripts should remain stored privately.
 - **Resilient processing:** A failure in translation or speech synthesis should not destroy the original message.
 - **Modular development:** Features should remain independently testable and maintainable.
 - **Meaningful connection:** Technology should help families communicate more naturally, not add unnecessary complexity.

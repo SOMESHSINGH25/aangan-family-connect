@@ -1,17 +1,3 @@
-import type { TranslationKey } from './i18n/types'
-
-export type Message = {
-  id: string
-  conversationId: string
-  sender: string
-  initials: string
-  createdAt: string
-  languageCode: LanguageCode
-  text: string
-  sent: boolean
-  attachmentName?: string
-}
-
 export type NavigationItem = 'My Family' | 'Conversations' | 'Family Members' | 'Settings'
 
 export type AppPath = '/family' | '/conversations' | '/members' | '/invitations' | '/settings' | '/login' | '/register'
@@ -88,15 +74,4 @@ export type RecipientInvitation = Invitation & {
   familyName: string
   invitedByName: string
   invitedByEmail: string
-}
-
-export type ConversationThread = {
-  id: string
-  name: string
-  nameKey?: TranslationKey
-  initials: string
-  preferredLanguage: LanguageCode
-  preview: string
-  previewKey?: TranslationKey
-  kind: 'direct' | 'family'
 }
